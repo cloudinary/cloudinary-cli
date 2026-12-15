@@ -1,0 +1,5 @@
+{"resources":[
+  {"asset_id":"0a1b2c3d4e5f60718293a4b5c6d7e8f9","public_id":"samples/dog","format":"jpg","version":1700000001,"resource_type":"image","type":"upload","bytes":120253,"width":800,"height":600,"x_undeclared":{"nested":[1, 2.50, "café"]}},
+  {"public_id":"samples/café é","format":"png","bytes":7, "url":"http://res.cloudinary.com/demo/image/upload/v1/samples/caf%C3%A9%20%C3%A9.png"}
+ ],
+ "next_cursor":"8c5f2b1e7d4a0f3c",   "rate_limit_allowed":500}

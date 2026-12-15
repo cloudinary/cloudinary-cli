@@ -1,0 +1,19 @@
+{
+ "status": 401,
+ "headers": {
+  "Content-Type": "application/json",
+  "X-Cld-Error": "Invalid api_key",
+  "X-Request-Id": "122056e9e97e03ae033958da6f10b44a"
+ },
+ "body": {
+  "error": {
+   "category": "auth_error",
+   "code": "NT_00101",
+   "message": "authentication failed",
+   "details": {
+    "reason": "Invalid api_key"
+   },
+   "request_id": "122056e9e97e03ae033958da6f10b44a"
+  }
+ }
+}

@@ -1,0 +1,45 @@
+Usage:
+  cld api <command> [flags]
+Call any Cloudinary API operation (177 operations in 34 groups).
+Sends what it is given (but update-upload-preset merges into the current preset); asks only before [destructive] operations, never for --overwrite or --public-id; on a write, --dry-run shows the request; a read sends nothing.
+
+Commands:
+  access-keys              5  Manage the access keys, which include an API key and secret pair, for your product environment...
+  asset-metadata           3  Enables you to manage the tags, contextual metadata, and structured metadata values stored on...
+  asset-relations          4  Enables you to manage relationships between assets.
+  assets                  25  Enables you to manage all the resources (assets) stored in your product environment.
+  billing-usage            1  Access billing usage information for your account and product environments.
+  collections             13  Create and manage collections of assets, and publish shareable public pages for them.
+  custom-policies          5  View and manage the custom policies that control permissions in your account and product...
+  effective-policies       1  View all the system and custom policies that are granted to a principal.
+  explode                  1  Generates derived images from a multi-frame/page file.
+  folders                 13  Enables you to manage the asset folders in your product environment.
+  generation               2  Generate images from text prompts using AI models.
+  image-to-video-prompts   5  Manage reusable image-to-video prompts.
+  initial-backup           3  Enables you to initiate and track an initial backup of existing assets in your product environment.
+  metadata-fields         14  Enables you to manage structured metadata fields.
+  metadata-rules           4  Enables you to set up dependencies and relationships between structured metadata fields and options.
+  people                   4  APIs for accessing and managing face recognition results.
+  principals               4  View roles associated with a specified principal, and add or remove a role associated with a...
+  product-environments     5  Manage the product environments (sub-accounts) of your main account.
+  public                   3  View shared Permissions system utilities, including the system roles and policies catalog, Cedar...
+  roles                    7  View system roles, manage custom roles, and assign them to principals.
+  search                   2  APIs for searching resources using text and visual search capabilities
+  streaming-profiles       5  Enables you to manage streaming profiles
+  system-policies          1  View all system policies predefined by Cloudinary, which can be associated with roles.
+  tasks                    1  Query the status of async generation tasks.
+  transformations          5  Enables you to manage named and unnamed transformations.
+  triggers                 5  Enables you to manage event triggers and notifications.
+  upload                   7  Uploads files to the active product environment.
+  upload-mappings          5  Enables you to manage upload mappings
+  upload-presets           5  Enables you to manage upload presets.
+  usage                    1  Gets usage details
+  user-groups              8  Manage the groups for the users in your account
+  users                    7  Manage the users for your account.
+  video-analytics          1  Gets video analytics
+  video-generate           2  Generate a video from an image and poll the generation job.
+Examples:
+  cld api
+  cld api find rename asset
+  cld api usage get-usage --json
+Run `cld api <command> --help` for details; `cld --help` for the global flags.

@@ -1,0 +1,40 @@
+Usage:
+  cld search [expression]... [flags]
+
+Search assets with a search expression; one page, or every page with -A.
+
+The Search API reads an index: search results can take a few seconds to include recent changes.
+A new or changed asset shows in the results late, and a deleted one keeps showing for a while.
+cld get and cld ls read the Admin API, not the search index: use them to check your own
+writes. cld clone and upload_dir's duplicate check also search. sync bridges the delay
+only for files it uploaded from the same machine in the last 15 minutes, through its record
+in the user cache directory.
+
+Columns: public_id, resource_type, format, bytes, created_at
+More with --fields: type, width, height, asset_folder, secure_url, display_name, asset_id, url
+(or --fields all)
+
+Flags:
+  -a, --aggregate attribute      Count results by this attribute (format, bytes:small_-500000...); repeatable
+  -A, --auto-paginate            Fetch every page (asks first unless -F or --yes)
+      --csv file                 Also save the results to this CSV file
+  -d, --doc                      Return the Search API documentation address (opened on a terminal)
+      --filter-fields attribute  Keep only this attribute in each result (and -f's); repeatable (old -ff)
+  -F, --force                    With -A, fetch every page without asking
+  -n, --max-results int          Results per page, 1 to 500 (default 10)
+  -c, --next-cursor cursor       Continue a search from this cursor
+      --return-field attribute   Return only this attribute (with a few defaults); repeatable (old -fi, --fields)
+      --save file                Also save the results to this JSON file (the old --json FILE)
+  -s, --sort-by field:asc        Sort by field:asc or field:desc (desc when no direction); repeatable
+  -t, --ttl int                  With -u, the URL's time to live in seconds (default 300)
+  -u, --url                      Return the signed search URL instead of searching (no request)
+  -f, --with-field attribute     Also return this attribute, such as tags or context; repeat or separate with commas
+
+Examples:
+  cld search tags:sale AND format:jpg
+  cld search cat -s created_at desc -f tags -n 50
+  cld search asset_folder=products -q
+  cld search resource_type:image -A -F --csv results.csv
+  cld search tags:hero -u -t 600
+
+Run `cld --help` to see the global flags.

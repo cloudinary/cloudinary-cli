@@ -1,0 +1,222 @@
+name: ci
+
+# Pushes to the release branch, CLD_RELEASE_BRANCH in packaging/release.env (not the repository's
+# default branch, which holds the Python CLI, version 1), and pull requests.
+on:
+  push:
+    branches: [v2]
+  pull_request:
+
+# Read the code, nothing else: no job writes to the repository, uses a secret or publishes.
+permissions:
+  contents: read
+
+# GOTAGS leaves the D-Bus TCP transports out of every build, as the Makefile does.
+# GOVULNCHECK_VERSION is the Makefile's; GOLANGCI_LINT_VERSION pins the linter .golangci.yml is
+# written for. Keep them in step with the Makefile.
+env:
+  GOTAGS: godbus_no_tcp
+  GOVULNCHECK_VERSION: v1.9.0
+  GOLANGCI_LINT_VERSION: v2.15.0
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: Go
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # The steps call the tools directly rather than `make check`, so a change to the Makefile
+      # cannot weaken what CI enforces.
+      - name: Format
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - name: Build
+        run: CGO_ENABLED=0 go build -tags "$GOTAGS" -o /dev/null ./cmd/cld
+      - name: Vet
+        run: go vet -tags "$GOTAGS" ./...
+      - name: Lint
+        run: |
+          # Build the tool with this module's Go: a tool built with an older Go cannot load the code.
+          GOTOOLCHAIN="$(go env GOVERSION)" go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@"$GOLANGCI_LINT_VERSION"
+          "$(go env GOPATH)/bin/golangci-lint" run --build-tags "$GOTAGS"
+      - name: Module integrity
+        run: go mod verify
+      # The test that compares the workflow reader with PyYAML must run here, not skip: PyYAML
+      # for the runner's python3 (Ubuntu's package, when the image lacks it), and
+      # CLD_REQUIRE_PYYAML=1 makes its absence a test failure.
+      - name: PyYAML
+        run: |
+          python3 -c 'import yaml' 2>/dev/null || { sudo apt-get update && sudo apt-get install -y --no-install-recommends python3-yaml; }
+          python3 -I -c 'import yaml; print("PyYAML", yaml.__version__)'
+      - name: Test
+        env:
+          CLD_REQUIRE_PYYAML: "1"
+        run: go test -tags "$GOTAGS" -race ./...
+      - name: Vulnerabilities
+        # Built once at a pinned version, then run for the host, macOS and Windows code paths:
+        # the host scan never sees the Windows or macOS keychain code.
+        run: |
+          GOTOOLCHAIN="$(go env GOVERSION)" go install golang.org/x/vuln/cmd/govulncheck@"$GOVULNCHECK_VERSION"
+          scan="$(go env GOPATH)/bin/govulncheck"
+          "$scan" -tags "$GOTAGS" ./...
+          GOOS=darwin "$scan" -tags "$GOTAGS" ./...
+          GOOS=windows "$scan" -tags "$GOTAGS" ./...
+      - name: Cross-build
+        run: |
+          for os in linux darwin windows; do
+            for arch in amd64 arm64; do
+              CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -tags "$GOTAGS" -o /dev/null ./cmd/cld
+            done
+          done
+
+  python:
+    name: Python
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Every Python file compiles. The packaging tests that need a release build (dist/) run
+      # with the release, not here.
+      - name: Compile
+        run: git ls-files -z '*.py' | xargs -0 python3 -m py_compile
+      - name: SHA-512 file
+        run: python3 packaging/test_sha512sums.py
+
+  # The end-to-end harness: it builds the binary and runs every check against local stand-ins,
+  # with no network and no secret.
+  harness:
+    name: Harness
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: End-to-end checks
+        run: python3 scripts/verify.py
+
+  # macOS and Windows: build, vet and the Go tests (which also run the shell scripts' tests,
+  # install_test.sh and the release workflow's scripts, with the machine's own shell and
+  # tools), and the portable Python tests. On pull requests only, to save runner minutes: a push
+  # to main is not checked on these platforms, which is one more reason main is protected and
+  # changes reach it through pull requests. The jobs are separate, so one platform's failure
+  # never cancels the other's, and each prints its toolchain and shell first and the failing
+  # packages' full output last, to diagnose a failure nobody can reproduce locally.
+  macos:
+    name: Go (macOS)
+    if: github.event_name == 'pull_request'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Platform
+        shell: bash
+        run: |
+          sw_vers
+          uname -a
+          go version
+          go env
+          bash --version | head -n 1
+          python3 --version
+          df -h "$RUNNER_TEMP"
+      - name: Build
+        shell: bash
+        run: |
+          CGO_ENABLED=0 go build -tags "$GOTAGS" -o "$RUNNER_TEMP/cld" ./cmd/cld
+          "$RUNNER_TEMP/cld" --version
+      - name: Vet
+        shell: bash
+        run: go vet -tags "$GOTAGS" ./...
+      - name: Test
+        shell: bash
+        run: |
+          set -o pipefail
+          go test -tags "$GOTAGS" -race -count=1 ./... 2>&1 | tee "$RUNNER_TEMP/go-test.log"
+      - name: Failing packages again, verbose
+        if: failure()
+        shell: bash
+        run: |
+          # Nothing to repeat when an earlier step failed before the tests ran.
+          [ -f "$RUNNER_TEMP/go-test.log" ] || exit 0
+          pkgs=$(sed -n 's/^FAIL[[:space:]][[:space:]]*\([^[:space:]][^[:space:]]*\).*/\1/p' "$RUNNER_TEMP/go-test.log" | sort -u)
+          if [ -n "$pkgs" ]; then
+            # Word splitting is wanted: one package path per word.
+            go test -tags "$GOTAGS" -count=1 -v $pkgs || true
+          fi
+      - name: Python
+        shell: bash
+        run: |
+          git ls-files -z '*.py' | xargs -0 python3 -m py_compile
+          python3 packaging/test_sha512sums.py
+
+  windows:
+    name: Go (Windows)
+    if: github.event_name == 'pull_request'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # Every step names bash (Git for Windows' bash): the runner's default shell is PowerShell.
+      # make is not assumed; the steps call go directly.
+      - name: Platform
+        shell: bash
+        run: |
+          uname -a
+          cmd //c ver
+          go version
+          go env
+          bash --version | head -n 1
+          python --version
+          git config --get core.autocrlf || echo "core.autocrlf unset"
+      - name: Build
+        shell: bash
+        run: |
+          CGO_ENABLED=0 go build -tags "$GOTAGS" -o "$RUNNER_TEMP/cld.exe" ./cmd/cld
+          "$RUNNER_TEMP/cld.exe" --version
+      - name: Vet
+        shell: bash
+        run: go vet -tags "$GOTAGS" ./...
+      # No -race: on Windows it needs cgo and a C compiler, which this job does not set up.
+      # -timeout 20m: the reproducible cold release build alone takes minutes on Windows.
+      - name: Test
+        shell: bash
+        run: |
+          set -o pipefail
+          go test -tags "$GOTAGS" -count=1 -timeout 20m ./... 2>&1 | tee "$RUNNER_TEMP/go-test.log"
+      - name: Failing packages again, verbose
+        if: failure()
+        shell: bash
+        run: |
+          # Nothing to repeat when an earlier step failed before the tests ran.
+          [ -f "$RUNNER_TEMP/go-test.log" ] || exit 0
+          pkgs=$(sed -n 's/^FAIL[[:space:]][[:space:]]*\([^[:space:]][^[:space:]]*\).*/\1/p' "$RUNNER_TEMP/go-test.log" | sort -u)
+          if [ -n "$pkgs" ]; then
+            # Word splitting is wanted: one package path per word.
+            go test -tags "$GOTAGS" -count=1 -timeout 20m -v $pkgs || true
+          fi
+      # install.sh supports Linux and macOS only, so its tests are not run here (TestInstallScript
+      # skips on Windows); the SHA-512 file test is plain Python.
+      - name: Python
+        shell: bash
+        run: |
+          git ls-files -z '*.py' | xargs -0 python -m py_compile
+          python packaging/test_sha512sums.py

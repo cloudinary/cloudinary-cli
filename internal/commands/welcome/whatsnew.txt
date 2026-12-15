@@ -1,0 +1,4 @@
+cld init sets you up, with or without an account
+Secrets saved in your OS keychain
+Tab completion for bash, zsh, fish and PowerShell
+Every Cloudinary API operation through cld api

@@ -1,0 +1,56 @@
+{
+ "row": "f",
+ "operation": "explodeResource",
+ "shows": "explode with pg_all: status processing; one explode notification",
+ "request": {
+  "path": "/image/explode",
+  "params": {
+   "public_id": "cld-cli-test/rec01-f",
+   "transformation": "pg_all",
+   "notification_url": "poll://*",
+   "batch_id": "cld-rec01-f_explode"
+  }
+ },
+ "response": {
+  "status": "processing",
+  "batch_id": "cld-rec01-f_explode"
+ },
+ "reads": [
+  {
+   "messages": [
+    {
+     "receipt_handle": "handle-f-1",
+     "batch_id": "cld-rec01-f_explode",
+     "timestamp": "1796299073",
+     "signature": "<signature>",
+     "signed_payload": "eyJhc3NldF9pZCI6ImYzOWE2ZWZmMjMyZjljN2VjOTQzYjVhNDk2OGIzZWEyIiwiYmF0Y2hfaWQiOiJjbGQtcmVjMDEtZl9leHBsb2RlIiwiaW1hZ2VfaW5mb3MiOlt7ImJ5dGVzIjo4OSwiaGVpZ2h0IjozMiwic2VjdXJlX3VybCI6Imh0dHBzOi8vcmVzLmNsb3VkaW5hcnkuY29tL2RlbW8vaW1hZ2UvdXBsb2FkL3BnXzEvdjE3OTYyOTkwNzEvY2xkLWNsaS10ZXN0L3JlYzAxLWYucG5nIiwidXJsIjoiaHR0cDovL3Jlcy5jbG91ZGluYXJ5LmNvbS9kZW1vL2ltYWdlL3VwbG9hZC9wZ18xL3YxNzk2Mjk5MDcxL2NsZC1jbGktdGVzdC9yZWMwMS1mLnBuZyIsIndpZHRoIjozMn1dLCJub3RpZmljYXRpb25fY29udGV4dCI6eyJ0cmlnZ2VyZWRfYXQiOiIyMDI2LTEyLTAzVDExOjU3OjUyLjk4MDQzMFoiLCJ0cmlnZ2VyZWRfYnkiOnsiYXV0aF9pZCI6IjEyMzQ1Njc4OTAxMjM0NSIsImF1dGhfdHlwZSI6ImFwaV9rZXkiLCJpZCI6IjEyMzQ1Njc4OTAxMjM0NSIsInNvdXJjZSI6ImFwaSJ9fSwibm90aWZpY2F0aW9uX3R5cGUiOiJleHBsb2RlIiwicGFnZXMiOjEsInNpZ25hdHVyZV9rZXkiOiI5ODc2NTQzMjEwOTg3NjUifQ",
+     "payload": {
+      "asset_id": "f39a6eff232f9c7ec943b5a4968b3ea2",
+      "batch_id": "cld-rec01-f_explode",
+      "image_infos": [
+       {
+        "bytes": 89,
+        "height": 32,
+        "secure_url": "https://res.cloudinary.com/demo/image/upload/pg_1/v1796299071/cld-cli-test/rec01-f.png",
+        "url": "http://res.cloudinary.com/demo/image/upload/pg_1/v1796299071/cld-cli-test/rec01-f.png",
+        "width": 32
+       }
+      ],
+      "notification_context": {
+       "triggered_at": "2026-12-03T11:57:52.980430Z",
+       "triggered_by": {
+        "auth_id": "123456789012345",
+        "auth_type": "api_key",
+        "id": "123456789012345",
+        "source": "api"
+       }
+      },
+      "notification_type": "explode",
+      "pages": 1,
+      "signature_key": "987654321098765"
+     }
+    }
+   ]
+  }
+ ]
+}

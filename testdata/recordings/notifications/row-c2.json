@@ -1,0 +1,154 @@
+{
+ "row": "c2",
+ "operation": "upload",
+ "shows": "as c, one eager that cannot be made: the eager notification has a status failed entry with reason",
+ "request": {
+  "path": "/image/upload",
+  "params": {
+   "file": "<file>",
+   "public_id": "cld-cli-test/rec01-c2",
+   "notification_url": "poll://*",
+   "eager": "w_12|l_cld-cli-test:does-not-exist-rec01/fl_layer_apply",
+   "eager_async": "true",
+   "eager_notification_url": "poll://*",
+   "batch_id": "cld-rec01-c2_badeager"
+  }
+ },
+ "response": {
+  "asset_id": "bf3e5bcbe0abf87698ac6beadca68435",
+  "public_id": "cld-cli-test/rec01-c2",
+  "version": 1796299070,
+  "version_id": "16e5389bde12263db81a153057b20648",
+  "signature": "<asset signature>",
+  "width": 64,
+  "height": 64,
+  "format": "png",
+  "resource_type": "image",
+  "created_at": "2026-12-03T11:57:50Z",
+  "tags": [],
+  "bytes": 152,
+  "type": "upload",
+  "etag": "6ed7f78e49a16077f87c9724446da231",
+  "placeholder": false,
+  "url": "http://res.cloudinary.com/demo/image/upload/v1796299070/cld-cli-test/rec01-c2.png",
+  "secure_url": "https://res.cloudinary.com/demo/image/upload/v1796299070/cld-cli-test/rec01-c2.png",
+  "asset_folder": "",
+  "display_name": "rec01-c2",
+  "eager": [
+   {
+    "status": "processing",
+    "batch_id": "44919ef0cea6a7b893254c4d411e21148ec450ad15aebc65c14c57c348427576246f84623977ae048aaf56903e20dcee",
+    "url": "http://res.cloudinary.com/demo/image/upload/w_12/v1796299070/cld-cli-test/rec01-c2.png",
+    "secure_url": "https://res.cloudinary.com/demo/image/upload/w_12/v1796299070/cld-cli-test/rec01-c2.png"
+   },
+   {
+    "status": "processing",
+    "batch_id": "44919ef0cea6a7b893254c4d411e21148ec450ad15aebc65c14c57c348427576246f84623977ae048aaf56903e20dcee",
+    "url": "http://res.cloudinary.com/demo/image/upload/l_cld-cli-test:does-not-exist-rec01/fl_layer_apply/v1796299070/cld-cli-test/rec01-c2.png",
+    "secure_url": "https://res.cloudinary.com/demo/image/upload/l_cld-cli-test:does-not-exist-rec01/fl_layer_apply/v1796299070/cld-cli-test/rec01-c2.png"
+   }
+  ]
+ },
+ "reads": [
+  {
+   "messages": [
+    {
+     "receipt_handle": "handle-c2-1",
+     "batch_id": "cld-rec01-c2_badeager",
+     "timestamp": "1796299070",
+     "signature": "<signature>",
+     "signed_payload": "eyJhc3NldF9mb2xkZXIiOiIiLCJhc3NldF9pZCI6ImJmM2U1YmNiZTBhYmY4NzY5OGFjNmJlYWRjYTY4NDM1IiwiYmF0Y2hfaWQiOiJjbGQtcmVjMDEtYzJfYmFkZWFnZXIiLCJieXRlcyI6MTUyLCJjcmVhdGVkX2F0IjoiMjAyNi0xMi0wM1QxMTo1Nzo1MFoiLCJkaXNwbGF5X25hbWUiOiJyZWMwMS1jMiIsImVhZ2VyIjpbeyJiYXRjaF9pZCI6IjQ0OTE5ZWYwY2VhNmE3Yjg5MzI1NGM0ZDQxMWUyMTE0OGVjNDUwYWQxNWFlYmM2NWMxNGM1N2MzNDg0Mjc1NzYyNDZmODQ2MjM5NzdhZTA0OGFhZjU2OTAzZTIwZGNlZSIsInNlY3VyZV91cmwiOiJodHRwczovL3Jlcy5jbG91ZGluYXJ5LmNvbS9kZW1vL2ltYWdlL3VwbG9hZC93XzEyL3YxNzk2Mjk5MDcwL2NsZC1jbGktdGVzdC9yZWMwMS1jMi5wbmciLCJzdGF0dXMiOiJwcm9jZXNzaW5nIiwidXJsIjoiaHR0cDovL3Jlcy5jbG91ZGluYXJ5LmNvbS9kZW1vL2ltYWdlL3VwbG9hZC93XzEyL3YxNzk2Mjk5MDcwL2NsZC1jbGktdGVzdC9yZWMwMS1jMi5wbmcifSx7ImJhdGNoX2lkIjoiNDQ5MTllZjBjZWE2YTdiODkzMjU0YzRkNDExZTIxMTQ4ZWM0NTBhZDE1YWViYzY1YzE0YzU3YzM0ODQyNzU3NjI0NmY4NDYyMzk3N2FlMDQ4YWFmNTY5MDNlMjBkY2VlIiwic2VjdXJlX3VybCI6Imh0dHBzOi8vcmVzLmNsb3VkaW5hcnkuY29tL2RlbW8vaW1hZ2UvdXBsb2FkL2xfY2xkLWNsaS10ZXN0OmRvZXMtbm90LWV4aXN0LXJlYzAxL2ZsX2xheWVyX2FwcGx5L3YxNzk2Mjk5MDcwL2NsZC1jbGktdGVzdC9yZWMwMS1jMi5wbmciLCJzdGF0dXMiOiJwcm9jZXNzaW5nIiwidXJsIjoiaHR0cDovL3Jlcy5jbG91ZGluYXJ5LmNvbS9kZW1vL2ltYWdlL3VwbG9hZC9sX2NsZC1jbGktdGVzdDpkb2VzLW5vdC1leGlzdC1yZWMwMS9mbF9sYXllcl9hcHBseS92MTc5NjI5OTA3MC9jbGQtY2xpLXRlc3QvcmVjMDEtYzIucG5nIn1dLCJldGFnIjoiNmVkN2Y3OGU0OWExNjA3N2Y4N2M5NzI0NDQ2ZGEyMzEiLCJmb3JtYXQiOiJwbmciLCJoZWlnaHQiOjY0LCJub3RpZmljYXRpb25fY29udGV4dCI6eyJ0cmlnZ2VyZWRfYXQiOiIyMDI2LTEyLTAzVDExOjU3OjUwLjEzMTY3MloiLCJ0cmlnZ2VyZWRfYnkiOnsiYXV0aF9pZCI6IjEyMzQ1Njc4OTAxMjM0NSIsImF1dGhfdHlwZSI6ImFwaV9rZXkiLCJpZCI6IjEyMzQ1Njc4OTAxMjM0NSIsInNvdXJjZSI6ImFwaSJ9fSwibm90aWZpY2F0aW9uX3R5cGUiOiJ1cGxvYWQiLCJwbGFjZWhvbGRlciI6ZmFsc2UsInB1YmxpY19pZCI6ImNsZC1jbGktdGVzdC9yZWMwMS1jMiIsInJlcXVlc3RfaWQiOiI2MjI0YTQ0OTZkOTI3OTI5NGY1Y2Q5MDgzMzQ5YWU1MSIsInJlc291cmNlX3R5cGUiOiJpbWFnZSIsInNlY3VyZV91cmwiOiJodHRwczovL3Jlcy5jbG91ZGluYXJ5LmNvbS9kZW1vL2ltYWdlL3VwbG9hZC92MTc5NjI5OTA3MC9jbGQtY2xpLXRlc3QvcmVjMDEtYzIucG5nIiwic2lnbmF0dXJlX2tleSI6Ijk4NzY1NDMyMTA5ODc2NSIsInRhZ3MiOltdLCJ0aW1lc3RhbXAiOiIyMDI2LTEyLTAzVDExOjU3OjUwKzAwOjAwIiwidHlwZSI6InVwbG9hZCIsInVybCI6Imh0dHA6Ly9yZXMuY2xvdWRpbmFyeS5jb20vZGVtby9pbWFnZS91cGxvYWQvdjE3OTYyOTkwNzAvY2xkLWNsaS10ZXN0L3JlYzAxLWMyLnBuZyIsInZlcnNpb24iOjE3OTYyOTkwNzAsInZlcnNpb25faWQiOiIxNmU1Mzg5YmRlMTIyNjNkYjgxYTE1MzA1N2IyMDY0OCIsIndpZHRoIjo2NH0",
+     "payload": {
+      "asset_folder": "",
+      "asset_id": "bf3e5bcbe0abf87698ac6beadca68435",
+      "batch_id": "cld-rec01-c2_badeager",
+      "bytes": 152,
+      "created_at": "2026-12-03T11:57:50Z",
+      "display_name": "rec01-c2",
+      "eager": [
+       {
+        "batch_id": "44919ef0cea6a7b893254c4d411e21148ec450ad15aebc65c14c57c348427576246f84623977ae048aaf56903e20dcee",
+        "secure_url": "https://res.cloudinary.com/demo/image/upload/w_12/v1796299070/cld-cli-test/rec01-c2.png",
+        "status": "processing",
+        "url": "http://res.cloudinary.com/demo/image/upload/w_12/v1796299070/cld-cli-test/rec01-c2.png"
+       },
+       {
+        "batch_id": "44919ef0cea6a7b893254c4d411e21148ec450ad15aebc65c14c57c348427576246f84623977ae048aaf56903e20dcee",
+        "secure_url": "https://res.cloudinary.com/demo/image/upload/l_cld-cli-test:does-not-exist-rec01/fl_layer_apply/v1796299070/cld-cli-test/rec01-c2.png",
+        "status": "processing",
+        "url": "http://res.cloudinary.com/demo/image/upload/l_cld-cli-test:does-not-exist-rec01/fl_layer_apply/v1796299070/cld-cli-test/rec01-c2.png"
+       }
+      ],
+      "etag": "6ed7f78e49a16077f87c9724446da231",
+      "format": "png",
+      "height": 64,
+      "notification_context": {
+       "triggered_at": "2026-12-03T11:57:50.131672Z",
+       "triggered_by": {
+        "auth_id": "123456789012345",
+        "auth_type": "api_key",
+        "id": "123456789012345",
+        "source": "api"
+       }
+      },
+      "notification_type": "upload",
+      "placeholder": false,
+      "public_id": "cld-cli-test/rec01-c2",
+      "request_id": "6224a4496d9279294f5cd9083349ae51",
+      "resource_type": "image",
+      "secure_url": "https://res.cloudinary.com/demo/image/upload/v1796299070/cld-cli-test/rec01-c2.png",
+      "signature_key": "987654321098765",
+      "tags": [],
+      "timestamp": "2026-12-03T11:57:50+00:00",
+      "type": "upload",
+      "url": "http://res.cloudinary.com/demo/image/upload/v1796299070/cld-cli-test/rec01-c2.png",
+      "version": 1796299070,
+      "version_id": "16e5389bde12263db81a153057b20648",
+      "width": 64
+     }
+    },
+    {
+     "receipt_handle": "handle-c2-2",
+     "batch_id": "cld-rec01-c2_badeager",
+     "timestamp": "1796299071",
+     "signature": "<signature>",
+     "signed_payload": "eyJhc3NldF9pZCI6ImJmM2U1YmNiZTBhYmY4NzY5OGFjNmJlYWRjYTY4NDM1IiwiYmF0Y2hfaWQiOiI0NDkxOWVmMGNlYTZhN2I4OTMyNTRjNGQ0MTFlMjExNDhlYzQ1MGFkMTVhZWJjNjVjMTRjNTdjMzQ4NDI3NTc2MjQ2Zjg0NjIzOTc3YWUwNDhhYWY1NjkwM2UyMGRjZWUiLCJlYWdlciI6W3siYnl0ZXMiOjEwNCwiZm9ybWF0IjoicG5nIiwiaGVpZ2h0IjoxMiwic2VjdXJlX3VybCI6Imh0dHBzOi8vcmVzLmNsb3VkaW5hcnkuY29tL2RlbW8vaW1hZ2UvdXBsb2FkL3dfMTIvdjE3OTYyOTkwNzAvY2xkLWNsaS10ZXN0L3JlYzAxLWMyLnBuZyIsInRyYW5zZm9ybWF0aW9uIjoid18xMiIsInVybCI6Imh0dHA6Ly9yZXMuY2xvdWRpbmFyeS5jb20vZGVtby9pbWFnZS91cGxvYWQvd18xMi92MTc5NjI5OTA3MC9jbGQtY2xpLXRlc3QvcmVjMDEtYzIucG5nIiwid2lkdGgiOjEyfSx7InJlYXNvbiI6IlVua25vd24gb3IgaW52YWxpZCByZWZlcmVuY2VkIGltYWdlIGNsZC1jbGktdGVzdC9kb2VzLW5vdC1leGlzdC1yZWMwMSBvZiB0eXBlIHVwbG9hZDogUmVzb3VyY2Ugbm90IGZvdW5kIC0gY2xkLWNsaS10ZXN0L2RvZXMtbm90LWV4aXN0LXJlYzAxIiwic3RhdHVzIjoiZmFpbGVkIiwidHJhbnNmb3JtYXRpb24iOiJsX2NsZC1jbGktdGVzdDpkb2VzLW5vdC1leGlzdC1yZWMwMS9mbF9sYXllcl9hcHBseSJ9XSwibm90aWZpY2F0aW9uX2NvbnRleHQiOnsidHJpZ2dlcmVkX2F0IjoiMjAyNi0xMi0wM1QxMTo1Nzo1MC4xMzE2NzJaIiwidHJpZ2dlcmVkX2J5Ijp7ImF1dGhfaWQiOiIxMjM0NTY3ODkwMTIzNDUiLCJhdXRoX3R5cGUiOiJhcGlfa2V5IiwiaWQiOiIxMjM0NTY3ODkwMTIzNDUiLCJzb3VyY2UiOiJhcGkifX0sIm5vdGlmaWNhdGlvbl90eXBlIjoiZWFnZXIiLCJwdWJsaWNfaWQiOiJjbGQtY2xpLXRlc3QvcmVjMDEtYzIiLCJyZXF1ZXN0X2lkIjoiNjIyNGE0NDk2ZDkyNzkyOTRmNWNkOTA4MzM0OWFlNTEiLCJzaWduYXR1cmVfa2V5IjoiOTg3NjU0MzIxMDk4NzY1IiwidGltZXN0YW1wIjoiMjAyNi0xMi0wM1QxMTo1Nzo1MSswMDowMCJ9",
+     "payload": {
+      "asset_id": "bf3e5bcbe0abf87698ac6beadca68435",
+      "batch_id": "44919ef0cea6a7b893254c4d411e21148ec450ad15aebc65c14c57c348427576246f84623977ae048aaf56903e20dcee",
+      "eager": [
+       {
+        "bytes": 104,
+        "format": "png",
+        "height": 12,
+        "secure_url": "https://res.cloudinary.com/demo/image/upload/w_12/v1796299070/cld-cli-test/rec01-c2.png",
+        "transformation": "w_12",
+        "url": "http://res.cloudinary.com/demo/image/upload/w_12/v1796299070/cld-cli-test/rec01-c2.png",
+        "width": 12
+       },
+       {
+        "reason": "Unknown or invalid referenced image cld-cli-test/does-not-exist-rec01 of type upload: Resource not found - cld-cli-test/does-not-exist-rec01",
+        "status": "failed",
+        "transformation": "l_cld-cli-test:does-not-exist-rec01/fl_layer_apply"
+       }
+      ],
+      "notification_context": {
+       "triggered_at": "2026-12-03T11:57:50.131672Z",
+       "triggered_by": {
+        "auth_id": "123456789012345",
+        "auth_type": "api_key",
+        "id": "123456789012345",
+        "source": "api"
+       }
+      },
+      "notification_type": "eager",
+      "public_id": "cld-cli-test/rec01-c2",
+      "request_id": "6224a4496d9279294f5cd9083349ae51",
+      "signature_key": "987654321098765",
+      "timestamp": "2026-12-03T11:57:51+00:00"
+     }
+    }
+   ]
+  }
+ ]
+}

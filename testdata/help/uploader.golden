@@ -1,0 +1,26 @@
+Usage:
+  cld uploader <method> [args]... [key=value]... [old options] [flags]
+
+Run an Upload API method in the old CLI's grammar.
+
+The words after the method are its arguments, then key=value parameters, as in the old
+CLI 1.18.0. Values: true and false are booleans, then JSON, else a string.
+
+Old options (anywhere after uploader; after -- every word goes to the method):
+  -o KEY VALUE  A parameter kept as a string; repeat a key for a list
+  -O KEY VALUE  A parameter typed as above
+  -F            Skip the confirmations, as --yes does
+  -ls           List the methods (also with no method)
+  --save FILE   Also write the output to FILE
+  -d            Print the API reference address
+
+Deletes, and writes with overwrite=true, ask first: off a terminal pass -F or --yes.
+Stdout is the server's JSON, unchanged. A tip on stderr shows the new command.
+The same grammar: cld utils, cld provisioning and cld collections, each with -ls.
+
+Examples:
+  cld uploader -ls
+  cld uploader upload photo.jpg tags=a,b public_id=shoe --dry-run
+  cld uploader rename shoe boot -o to_type private --dry-run
+
+Run `cld --help` to see the global flags.

@@ -1,0 +1,45 @@
+Usage:
+  cld upload <path>... [flags]
+
+Upload files, folders or remote files; re-running skips what is already there.
+
+A word after the first of the form key=value is the old CLI's form: the line runs as
+cld uploader upload. To upload a file whose name looks like key=value, write it as ./name.
+Eager (pre-generated) transformations: --param 'eager=<tx1>|<tx2>'; a delivery URL uses one
+only when its transformation is exactly one of them.
+--wait returns the finished result of eager or async work. On TIMEOUT the fix is the resume
+command, cld notifications receive --batch-id <id> --ack, or its --follow form when what was
+read is still hidden; notifications are kept 24 hours.
+--wait reads its own batch ID, never a named channel (readers of one channel compete).
+Only what is in the result is acknowledged, once written; the resume command reads the rest.
+A wait that did not finish or failed acknowledges only with --json or --ndjson and no --fields
+or --jq, which print all of it; in any other output it acknowledges nothing.
+With --wait, --timeout bounds the whole command: files not sent by then are not sent.
+
+Columns: public_id, format, bytes, width, height, existing
+More with --fields: resource_type, type, created_at, asset_folder, secure_url, display_name,
+asset_id, access_control, file, wait, batch_id, eager, unrecognised (or --fields all)
+
+Flags:
+      --folder folder       Upload into this folder; public IDs start with folder/
+      --include-hidden      Also upload hidden files and folders found in folders
+      --no-verify           With --wait: do not check the notifications' signatures
+      --overwrite           Replace assets that have the same public ID (asks first; --yes off a terminal)
+      --param key=value     Send another upload parameter as key=value; repeatable
+      --part-size Bytes     Bytes per part for files over 20 MB; at least 5242880 (default 20000000)
+      --preset preset       Use this upload preset
+      --public-id ID        Use this public ID (one file only)
+      --resource-type type  Asset type: auto, image, video or raw (default auto)
+  -t, --tag tag             Add this tag; repeat or separate with commas
+      --type type           Delivery type: upload, private or authenticated
+      --wait                Wait for background work (eager, async) and return the finished result
+
+Examples:
+  cld upload photo.jpg
+  cld upload ./images --folder products -t sale -t summer
+  cld upload https://example.com/logo.png --public-id brand/logo
+  cld upload video.mp4 --resource-type video --dry-run
+  cld upload photo.jpg --param context=alt=shoe
+  cld upload photo.jpg --param eager=c_fill,w_400 --param eager_async=true --wait --dry-run
+
+Run `cld --help` to see the global flags.

@@ -1,0 +1,33 @@
+Usage:
+  cld api assets <command> [flags]
+Enables you to manage all the resources (assets) stored in your product environment.
+
+Commands:
+  delete-backup-versions                        Delete backed up versions [destructive]
+  delete-resources-by-public-id                 Delete resources by public ID [destructive]
+  derived-destroy                               Delete derived resources [destructive]
+  destroy-by-asset-id                           Delete asset by asset ID [destructive]
+  download-asset                                Generates a download link for a specific asset (image)
+  download-asset-by-asset-id                    Download an asset by asset ID
+  download-backup-asset                         Download a backup copy of an asset
+  explicit-asset                                Apply operations on an existing asset [write]
+  generate-archive                              Creates an archive (ZIP or TGZ file) that contains a set of assets from your product environment. [write]
+  get-resource-by-asset-id                      Get resource by asset ID
+  get-resource-by-public-id                     Get resource by public ID
+  invalidate-derived-by-urls                    Invalidate derived assets by delivery URLs [destructive]
+  list-images                                   Get image assets
+  list-raw-files                                Get raw assets
+  list-resource-tags                            Retrieves a list of tags currently applied to assets in your Cloudinary account
+  list-resource-types                           Get resource types
+  list-resources-by-asset-folder                Get resources by asset folder
+  list-resources-by-asset-ids                   Get resources by asset IDs
+  list-resources-by-context                     Get resources by context
+  list-resources-by-moderation-kind-and-status  Get resources by moderation kind and status
+  list-videos                                   Get video assets
+  rename-asset                                  Updates an existing asset's identifier (public ID) and optionally other metadata in your... [write]
+  restore-resources-by-asset-ids                Restore assets by asset ID [write]
+  update-resource-by-asset-id                   Updates an existing asset's metadata, tags, and other attributes using its asset ID [write]
+  update-resource-by-public-id                  Update asset by public ID [write]
+Examples:
+  cld api assets delete-backup-versions --help
+Run `cld api assets <command> --help` for details; `cld --help` for the global flags.

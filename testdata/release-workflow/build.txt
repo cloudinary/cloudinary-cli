@@ -1,0 +1,86 @@
+  build:
+    name: Build and test (unsigned, no secrets)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: gates
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ github.ref_name }}
+      GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
+      CLD_ALLOW_STALE_WHATSNEW: ${{ vars.CLD_ALLOW_STALE_WHATSNEW }}
+      CLD_ALLOW_INTERNAL_README: ${{ vars.CLD_ALLOW_INTERNAL_README }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the guard and goreleaser read tags and commit dates
+          persist-credentials: false
+      # The checkout keeps no credentials, and the repository may be private: this one fetch
+      # sends the job's read-only token as a header for this command alone (not stored in
+      # .git/config, not seen by later steps), as actions/checkout does for its own fetch.
+      - name: Fetch the annotated tag
+        env:
+          FETCH_TOKEN: ${{ github.token }}
+        run: |
+          auth=$(printf 'x-access-token:%s' "$FETCH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c "http.$GITHUB_SERVER_URL/.extraheader=AUTHORIZATION: basic $auth" fetch --force --tags origin
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false # a release builds from nothing cached
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.22.3"
+          package-manager-cache: false
+      - name: Check the tag before make reads it
+        run: |
+          if ! [[ "$TAG" =~ $TAG_PATTERN ]]; then
+            echo "not a release tag: vX.Y.Z, optionally with -alpha.N, -beta.N or -rc.N" >&2
+            exit 1
+          fi
+      # The branch the tag must be on, for the release guard and goreleaser's run of it: origin/
+      # and CLD_RELEASE_BRANCH from the tagged commit's packaging/release.env, as in gates. The
+      # checkout (fetch-depth 0) fetched it.
+      - name: The release branch
+        id: branch
+        run: |
+          branch=$(sed -n 's/^CLD_RELEASE_BRANCH=//p' packaging/release.env)
+          if ! [[ "$branch" =~ ^[A-Za-z0-9._][A-Za-z0-9._/-]*$ ]]; then
+            echo "CLD_RELEASE_BRANCH in packaging/release.env is not a branch name: $branch" >&2
+            exit 1
+          fi
+          echo "ref=origin/$branch" >>"$GITHUB_OUTPUT"
+      - name: Release guard
+        env:
+          CLD_DEFAULT_BRANCH: ${{ steps.branch.outputs.ref }}
+        run: make release-guard TAG="$TAG" DEFAULT_BRANCH="$CLD_DEFAULT_BRANCH"
+      - name: Build, unsigned
+        env:
+          CLD_DEFAULT_BRANCH: ${{ steps.branch.outputs.ref }}
+        run: |
+          version=$(sed -n 's/^GORELEASER_VERSION := //p' Makefile)
+          test -n "$version"
+          export GOTOOLCHAIN="$(go env GOVERSION)"
+          go run "github.com/goreleaser/goreleaser/v2@${version}" release --clean --skip=publish,notarize
+      - name: Check the release files, and write the SHA-512 checksums
+        run: |
+          cd dist
+          sha256sum -c checksums.txt
+          while read -r _ name; do sha512sum -- "$name"; done <checksums.txt >checksums.sha512.txt
+          sha512sum -c checksums.sha512.txt
+          test "$(ls cld_*.tar.gz cld_*.zip | wc -l)" -eq 6
+          test "$(ls cld_*.sbom.json | wc -l)" -eq 6
+      - name: Build and test the wheels and npm packages
+        run: |
+          make release-packages TAG="$TAG"
+          make release-packages-test
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned
+          path: |
+            completions/
+            dist/checksums.txt
+          if-no-files-found: error
+          retention-days: 7

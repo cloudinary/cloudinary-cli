@@ -1,0 +1,29 @@
+Usage:
+  cld whoami [flags]
+
+Show which credentials cld would use, and check them.
+
+Credentials are taken from, in order:
+  1. --profile <name> or -C <name>
+  2. -c <url>
+  3. The default saved configuration (__default__ in the old config file)
+  4. CLOUDINARY_URL
+  5. CLOUDINARY_CLOUD_NAME with CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET
+
+The old forms -C <name> and -c <url> go before the command: cld -C prod whoami.
+
+For a claimable cloud (made by cld init), claimed is true once a claim is recorded, by
+cld init --mark-claimed or by cld init finding the cloud still accepted well past its expiry;
+expires_at is then empty. Until then claimed is unknown, since cld cannot ask the service
+whether a person has claimed it. For other credentials it is empty. unknown is a string, which
+jq reads as true, so test it with == true.
+
+Flags:
+      --no-check  Show the credentials without checking them with the service
+
+Examples:
+  cld whoami
+  cld whoami --no-check
+  cld whoami --json
+
+Run `cld --help` to see the global flags.

@@ -1,0 +1,28 @@
+Usage:
+  cld search_folders [expression]... [flags]
+
+Search folders with a search expression; one page, or every page with -A.
+
+Columns: path, created_at
+More with --fields: name, external_id (or --fields all)
+
+Flags:
+  -a, --aggregate attribute      Count results by this attribute (format, bytes:small_-500000...); repeatable
+  -A, --auto-paginate            Fetch every page (asks first unless -F or --yes)
+      --csv file                 Also save the results to this CSV file
+  -d, --doc                      Return the Search Folders API documentation address (opened on a terminal)
+      --filter-fields attribute  Keep only this attribute in each result (and -f's); repeatable (old -ff)
+  -F, --force                    With -A, fetch every page without asking
+  -n, --max-results int          Results per page, 1 to 500 (default 10)
+  -c, --next-cursor cursor       Continue a search from this cursor
+      --return-field attribute   Return only this attribute (with a few defaults); repeatable (old -fi, --fields)
+      --save file                Also save the results to this JSON file (the old --json FILE)
+  -s, --sort-by field:asc        Sort by field:asc or field:desc (desc when no direction); repeatable
+  -f, --with-field attribute     Also return this attribute, such as tags or context; repeat or separate with commas
+
+Examples:
+  cld search_folders name:archive
+  cld search_folders path:products -s created_at desc -n 50
+  cld search_folders -A -F --csv folders.csv
+
+Run `cld --help` to see the global flags.

@@ -1,0 +1,1 @@
+{"data": {"principals": [{"type":"user","id":"u-1","roles":[]},{"type":"group","id":"g-1","roles":[{"id":"r-1"}]}]}, "next_cursor": "inspect-c2"}

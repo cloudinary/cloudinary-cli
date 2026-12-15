@@ -1,0 +1,19 @@
+Usage:
+  cld tag add|rm <tag> <public_id>... | - [flags]
+
+Add a tag to assets, or remove it; re-running is safe.
+
+With - the IDs are read from stdin, one per line or NUL-separated, for example from
+cld ls --prefix summer/ -q | cld tag add archived -
+Adding a tag already there, or removing one that is not, is safe to run again.
+
+Flags:
+      --resource-type type  The assets' type: image, video or raw (default image)
+      --type type           The delivery type: upload, private, authenticated... (default upload)
+
+Examples:
+  cld tag add sale shoe-1 shoe-2
+  cld tag rm sale shoe-1
+  cld tag add hero intro --resource-type video --dry-run
+
+Run `cld --help` to see the global flags.

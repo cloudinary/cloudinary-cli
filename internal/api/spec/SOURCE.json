@@ -1,0 +1,36 @@
+{
+ "files": [
+  {
+   "name": "asset-management",
+   "source": "asset-management/schema.yml",
+   "version": "0.7.10",
+   "openapi": "3.1.0",
+   "operations": 91,
+   "sha256": "990dd648010e9e4310642d60fdbce31c8a6c72c624fc942f54dc135d2fa92e3f"
+  },
+  {
+   "name": "environment-config",
+   "source": "environment-config/schema.yml",
+   "version": "0.7.3",
+   "openapi": "3.1.0",
+   "operations": 25,
+   "sha256": "c1fe05223e364e283c8664e763b2f0139d39e14ccb20077fe2c7ef00f0220c7b"
+  },
+  {
+   "name": "structured-metadata",
+   "source": "structured-metadata/schema.yml",
+   "version": "0.7.3",
+   "openapi": "3.1.0",
+   "operations": 18,
+   "sha256": "8a73514c7415faa5afa90d937763c6725f1f9ece3bad849ce4547dcb38524c97"
+  },
+  {
+   "name": "provisioning",
+   "source": "provisioning/schema.yml",
+   "version": "0.2.2",
+   "openapi": "3.0.3",
+   "operations": 47,
+   "sha256": "083ea15f66016c116c34b500b035990db3d5e90caa0f74adbf161b250f0be9da"
+  }
+ ]
+}

@@ -1,0 +1,131 @@
+  homebrew:
+    name: Publish the Homebrew cask
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') && vars.CLD_PUBLISH_HOMEBREW == 'true' && needs.packages.outputs.notarised == 'true'
+    needs: [draft, packages]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: homebrew
+    permissions:
+      contents: read # read the release: a draft is not visible with this token
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: The GitHub release must be published first
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft | grep -qx false; then
+            echo "the release $TAG is still a draft (or missing): publish it, then re-run this job; the cask downloads from it" >&2
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: packaging/release.env
+          sparse-checkout-cone-mode: false
+      - name: The tap
+        id: tap
+        run: |
+          tap=$(sed -n 's/^CLD_HOMEBREW_TAP=//p' packaging/release.env)
+          if ! [[ "$tap" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ ]]; then
+            echo "CLD_HOMEBREW_TAP in packaging/release.env is not owner/name: $tap" >&2
+            exit 1
+          fi
+          echo "owner=${tap%%/*}" >>"$GITHUB_OUTPUT"
+          echo "name=${tap#*/}" >>"$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed
+          path: signed
+      # The expected digests come from this run's artifact, never from the release.
+      - name: The release's files are this run's
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          dir="$RUNNER_TEMP/release"
+          mkdir "$dir"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$dir"
+          # The names this run drafted, from its own artifact. Every entry of the release, dot
+          # files included (find, not a glob), must be one of them, a regular file, and the same
+          # bytes; none may be missing. Plain bash 3.2 (no associative array) and cmp, so the same
+          # script runs, and is tested, on a maintainer's Mac.
+          want=()
+          for f in signed/cld_*.tar.gz signed/cld_*.zip signed/cld_*.sbom.json signed/checksums.txt signed/checksums.sha512.txt; do
+            test -f "$f"
+            want+=("${f#signed/}")
+          done
+          bad=0
+          seen=0
+          while IFS= read -r -d '' path; do
+            name="${path#"$dir"/}"
+            seen=$((seen + 1))
+            known=0
+            for w in "${want[@]}"; do
+              if [ "$w" = "$name" ]; then known=1; fi
+            done
+            if [ "$known" -ne 1 ] || [ -L "$path" ] || [ ! -f "$path" ]; then
+              printf 'the release has an entry this run did not build: %q\n' "$name" >&2
+              bad=1
+            elif ! cmp -s "$path" "signed/$name"; then
+              printf 'on the release, %q differs from the file this run built\n' "$name" >&2
+              bad=1
+            fi
+          done < <(find "$dir" -mindepth 1 -maxdepth 1 -print0)
+          if [ "$seen" -ne "${#want[@]}" ]; then
+            echo "the release has $seen entries, this run drafted ${#want[@]}" >&2
+            bad=1
+          fi
+          if [ "$bad" -ne 0 ]; then
+            echo "the release's files are not the files this run built and attested: refusing to publish" >&2
+            exit 1
+          fi
+      # The cask follows the newest stable release: a pre-release never moves it (the job's
+      # condition skips one; this step refuses it too), and a stable tag moves it only when it
+      # is the highest stable version published, so re-running an older run cannot move it back.
+      # Versions are compared as numbers of up to 18 digits each, padded as text: no overflow.
+      - name: The tag is the newest stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          key() {
+            [[ "$1" =~ ^v([0-9]{1,18})\.([0-9]{1,18})\.([0-9]{1,18})$ ]] || return 1
+            local z=000000000000000000 m="${BASH_REMATCH[1]}" n="${BASH_REMATCH[2]}" p="${BASH_REMATCH[3]}"
+            m="$z$m"; n="$z$n"; p="$z$p"
+            printf '%s.%s.%s\n' "${m: -18}" "${n: -18}" "${p: -18}"
+          }
+          if ! mine=$(key "$TAG"); then
+            echo "$TAG is not a stable release: the cask follows stable releases only" >&2
+            exit 1
+          fi
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name')
+          newest=""
+          for t in $tags; do
+            k=$(key "$t") || continue
+            if [[ "$k" > "$newest" ]]; then newest="$k"; fi
+          done
+          if [ "$mine" != "$newest" ]; then
+            echo "$TAG is not the newest stable release: the cask would go back to an older version" >&2
+            exit 1
+          fi
+      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        id: app
+        with:
+          client-id: ${{ vars.HOMEBREW_TAP_APP_CLIENT_ID }}
+          private-key: ${{ secrets.HOMEBREW_TAP_APP_PRIVATE_KEY }}
+          owner: ${{ steps.tap.outputs.owner }}
+          repositories: ${{ steps.tap.outputs.name }}
+          permission-contents: write
+      - name: Push Casks/cld.rb to the tap
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          TAP: ${{ steps.tap.outputs.owner }}/${{ steps.tap.outputs.name }}
+        run: |
+          file=signed/homebrew/Casks/cld.rb
+          sha=$(gh api "repos/$TAP/contents/Casks/cld.rb" --jq .sha 2>/dev/null || true)
+          gh api -X PUT "repos/$TAP/contents/Casks/cld.rb" \
+            -f message="cld $TAG" \
+            -f content="$(base64 -w0 "$file")" \
+            ${sha:+-f sha="$sha"} >/dev/null
+          echo "updated Casks/cld.rb in $TAP for $TAG"

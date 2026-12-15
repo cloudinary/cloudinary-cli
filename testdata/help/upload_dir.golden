@@ -1,0 +1,39 @@
+Usage:
+  cld upload_dir [directory] [flags]
+
+Upload a folder of assets, keeping its folder structure.
+
+Each file goes to <folder>/<directory name>/<sub-folders>; -e leaves out the directory's
+own name. Hidden files and everything in hidden folders are left out unless -H.
+-o KEY VALUE sends an upload option as a string, -O KEY VALUE parses VALUE as JSON or a
+boolean; both are repeatable and win over the defaults, but not over the destination folder.
+When an upload can replace an asset with the same public ID (the fixed folder mode's
+defaults, -o public_id, a preset), it asks first; --yes off a terminal; -O overwrite false
+keeps existing assets and does not ask.
+upload_dir always uploads every file. In dynamic folder mode each upload is a new asset,
+so running it again stores every file a second time (it warns when files with the same
+names are already there). To mirror a folder safely on reruns, use
+cld sync <directory> <folder> --push, which compares content first.
+
+Columns: id, ok, error, action, public_id, bytes
+More with --fields: asset_folder (or --fields all)
+
+Flags:
+  -w, --concurrent-workers files             Upload this many files at once (default 30)
+  -d, --doc                                  Return the upload_dir documentation address instead of uploading
+  -e, --exclude-dir-name                     Upload the directory's contents without the directory's own name
+  -f, --folder folder                        Upload into this folder, for example path1/path2
+  -g, --glob-pattern pattern                 Upload only the files matching this glob pattern, such as '**/*.jpg' (default **/*)
+  -H, --include-hidden                       Also upload hidden files and the files in hidden folders
+  -o, --optional-parameter KEY VALUE         Send the upload option KEY with VALUE as a string, for example -o tags a,b; repeatable
+  -O, --optional-parameter-parsed KEY VALUE  Send the upload option KEY with VALUE parsed as JSON or a boolean; repeatable
+  -p, --preset preset                        Use this upload preset
+  -t, --transformation transformation        Apply this transformation to every upload
+
+Examples:
+  cld upload_dir images -f products
+  cld upload_dir images -e -f gallery -w 10
+  cld upload_dir . -o tags summer -O overwrite false -w 10
+  cld upload_dir images -f products --dry-run
+
+Run `cld --help` to see the global flags.

@@ -1,0 +1,898 @@
+# The release workflow: .github/workflows/release.yml. Releases run here, from a tag pushed to
+# this repository. Nothing in it names the repository: it reads github.repository and
+# github.ref_name, and the gates job refuses a run outside CLD_RELEASE_REPO
+# (packaging/release.env), which the install script and the packages name too. A tagged commit
+# must be on CLD_RELEASE_BRANCH (packaging/release.env, read from the tagged commit), which need
+# not be the repository's default branch. The install script checks a release's build
+# attestations against this file's path, so keep its name.
+#
+# A v* tag push: gates (the tag, the repository, the release branch, a public repository, make
+# check and the end-to-end harness); an unsigned build with the release guard and the package
+# tests, holding no secret; then, in the `signing` environment, a job that only rebuilds, signs
+# and notarises (it runs no repository code); a job with no secrets that checks the
+# notarisation and builds and tests the packages from the signed archives; build provenance
+# attestations; a DRAFT GitHub release made from the attested files, in the `release`
+# environment. A person reviews and publishes the draft. Then one publish job per channel, each
+# behind its own environment, switched on by a repository variable, run only once the GitHub
+# release is published, and only after checking the release's files are this run's.
+#
+# Run by hand (workflow_dispatch), it publishes nothing: on a branch, a snapshot dry run (build,
+# packages and their tests); on a v* tag, the release's own gates, build, signing (when the
+# signing secrets are set) and packages, and no attestation, draft or publish. A private
+# repository can only do these: a tag push there stops in the gates.
+# There is no pull_request trigger, and every job that publishes also checks it runs for a
+# pushed tag.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Dry run on a branch: the version the wheels and npm packages claim (the binaries are a snapshot)"
+        required: true
+        default: "v2.0.0-beta.1"
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # A release tag. Checked before anything uses a tag.
+  TAG_PATTERN: '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\.(0|[1-9][0-9]*))?$'
+  # What a release with unsigned macOS binaries says, in its notes and in README.md.
+  UNSIGNED_MACOS_NOTICE: "The macOS binaries of this release are not signed or notarised by Apple."
+  UNSIGNED_MACOS_EFFECT: "If you download a macOS archive with a web browser, macOS refuses to open cld and says Apple could not verify it; you can allow it in System Settings, Privacy & Security, Open Anyway. The install script, pip and npm do not mark the file as downloaded, so macOS runs it without that prompt. There is no Homebrew cask for this release."
+
+jobs:
+  gates:
+    name: Gates
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the tag and the repository
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          REPO_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          if [ "$EVENT" = push ]; then tag="$REF_NAME"; else tag="$INPUT_TAG"; fi
+          if ! [[ "$tag" =~ $TAG_PATTERN ]]; then
+            echo "not a release tag: vX.Y.Z, optionally with -alpha.N, -beta.N or -rc.N" >&2
+            exit 1
+          fi
+          if [[ "$tag" =~ [0-9]{19} ]]; then
+            echo "a version number of more than 18 digits: refused" >&2
+            exit 1
+          fi
+          if [ "$REF_TYPE" != tag ]; then
+            if [ "$EVENT" = push ]; then
+              echo "a push that is not a tag: nothing to release" >&2
+              exit 1
+            fi
+            echo "a dry run from a branch: the snapshot build and the packages, tested; nothing is signed or published"
+            exit 0
+          fi
+          if ! [[ "$REF_NAME" =~ $TAG_PATTERN ]]; then
+            echo "$REF_NAME is not a release tag: vX.Y.Z, optionally with -alpha.N, -beta.N or -rc.N" >&2
+            exit 1
+          fi
+          if [[ "$REF_NAME" =~ [0-9]{19} ]]; then
+            echo "a version number of more than 18 digits: refused" >&2
+            exit 1
+          fi
+          want=$(sed -n 's/^CLD_RELEASE_REPO=//p' packaging/release.env)
+          if [ "$want" != "$GITHUB_REPOSITORY" ]; then
+            echo "releases come from $want (packaging/release.env), not $GITHUB_REPOSITORY" >&2
+            exit 1
+          fi
+          # The release branch, from the tagged commit: the checkout (fetch-depth 0) fetched every
+          # branch, so origin/<branch> is there whether or not it is the default branch.
+          branch=$(sed -n 's/^CLD_RELEASE_BRANCH=//p' packaging/release.env)
+          if ! [[ "$branch" =~ ^[A-Za-z0-9._][A-Za-z0-9._/-]*$ ]]; then
+            echo "CLD_RELEASE_BRANCH in packaging/release.env is not a branch name: $branch" >&2
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" "origin/$branch"; then
+            echo "the tagged commit is not on $branch (CLD_RELEASE_BRANCH, packaging/release.env): release only merged commits" >&2
+            exit 1
+          fi
+          if [ "$EVENT" = push ] && [ "$REPO_PRIVATE" != false ]; then
+            echo "$GITHUB_REPOSITORY is private (or its visibility is unknown): a release cannot be attested or published with provenance from it. Run the workflow by hand on the tag instead: it builds, signs and packages, and publishes nothing" >&2
+            exit 1
+          fi
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      # Built with this module's Go, as in ci.yml: a tool built with an older Go cannot load the
+      # code. The version is ci.yml's GOLANGCI_LINT_VERSION.
+      - name: Install golangci-lint
+        run: GOTOOLCHAIN="$(go env GOVERSION)" go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+      - name: Check
+        run: make check
+      # The end-to-end harness, as in ci.yml.
+      - name: Verify
+        run: python3 scripts/verify.py
+
+  build:
+    name: Build and test (unsigned, no secrets)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: gates
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ github.ref_name }}
+      GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
+      CLD_ALLOW_STALE_WHATSNEW: ${{ vars.CLD_ALLOW_STALE_WHATSNEW }}
+      CLD_ALLOW_INTERNAL_README: ${{ vars.CLD_ALLOW_INTERNAL_README }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the guard and goreleaser read tags and commit dates
+          persist-credentials: false
+      # The checkout keeps no credentials, and the repository may be private: this one fetch
+      # sends the job's read-only token as a header for this command alone (not stored in
+      # .git/config, not seen by later steps), as actions/checkout does for its own fetch.
+      - name: Fetch the annotated tag
+        env:
+          FETCH_TOKEN: ${{ github.token }}
+        run: |
+          auth=$(printf 'x-access-token:%s' "$FETCH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c "http.$GITHUB_SERVER_URL/.extraheader=AUTHORIZATION: basic $auth" fetch --force --tags origin
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false # a release builds from nothing cached
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.22.3"
+          package-manager-cache: false
+      - name: Check the tag before make reads it
+        run: |
+          if ! [[ "$TAG" =~ $TAG_PATTERN ]]; then
+            echo "not a release tag: vX.Y.Z, optionally with -alpha.N, -beta.N or -rc.N" >&2
+            exit 1
+          fi
+      # The branch the tag must be on, for the release guard and goreleaser's run of it: origin/
+      # and CLD_RELEASE_BRANCH from the tagged commit's packaging/release.env, as in gates. The
+      # checkout (fetch-depth 0) fetched it.
+      - name: The release branch
+        id: branch
+        run: |
+          branch=$(sed -n 's/^CLD_RELEASE_BRANCH=//p' packaging/release.env)
+          if ! [[ "$branch" =~ ^[A-Za-z0-9._][A-Za-z0-9._/-]*$ ]]; then
+            echo "CLD_RELEASE_BRANCH in packaging/release.env is not a branch name: $branch" >&2
+            exit 1
+          fi
+          echo "ref=origin/$branch" >>"$GITHUB_OUTPUT"
+      - name: Release guard
+        env:
+          CLD_DEFAULT_BRANCH: ${{ steps.branch.outputs.ref }}
+        run: make release-guard TAG="$TAG" DEFAULT_BRANCH="$CLD_DEFAULT_BRANCH"
+      - name: Build, unsigned
+        env:
+          CLD_DEFAULT_BRANCH: ${{ steps.branch.outputs.ref }}
+        run: |
+          version=$(sed -n 's/^GORELEASER_VERSION := //p' Makefile)
+          test -n "$version"
+          export GOTOOLCHAIN="$(go env GOVERSION)"
+          go run "github.com/goreleaser/goreleaser/v2@${version}" release --clean --skip=publish,notarize
+      - name: Check the release files, and write the SHA-512 checksums
+        run: |
+          cd dist
+          sha256sum -c checksums.txt
+          while read -r _ name; do sha512sum -- "$name"; done <checksums.txt >checksums.sha512.txt
+          sha512sum -c checksums.sha512.txt
+          test "$(ls cld_*.tar.gz cld_*.zip | wc -l)" -eq 6
+          test "$(ls cld_*.sbom.json | wc -l)" -eq 6
+      - name: Build and test the wheels and npm packages
+        run: |
+          make release-packages TAG="$TAG"
+          make release-packages-test
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned
+          path: |
+            completions/
+            dist/checksums.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  sign:
+    name: Sign and notarise (no repository code runs)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # The only job in the signing environment, which holds the five MACOS_* secrets and
+    # nothing else.
+    environment:
+      name: signing
+    permissions:
+      contents: read
+    outputs:
+      signed: ${{ steps.signing.outputs.signed }}
+    env:
+      GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
+    steps:
+      # Nothing below writes into the checkout except completions/ and bin/tools/, which are
+      # git-ignored: goreleaser refuses a dirty tree, and Go would record untracked files as
+      # vcs.modified. The artifact and the log go to $RUNNER_TEMP.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The checkout keeps no credentials, and the repository may be private: this one fetch
+      # sends the job's read-only token as a header for this command alone (not stored in
+      # .git/config, not seen by later steps), as actions/checkout does for its own fetch.
+      - name: Fetch the annotated tag
+        env:
+          FETCH_TOKEN: ${{ github.token }}
+        run: |
+          auth=$(printf 'x-access-token:%s' "$FETCH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c "http.$GITHUB_SERVER_URL/.extraheader=AUTHORIZATION: basic $auth" fetch --force --tags origin
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned
+          path: ${{ runner.temp }}/unsigned
+      - name: Take the completions from the unsigned build
+        run: cp -R "$RUNNER_TEMP/unsigned/completions" completions
+      - name: Install the SBOM tool
+        run: CGO_ENABLED=0 GOTOOLCHAIN="$(go env GOVERSION)" GOBIN="$PWD/bin/tools/syft-v1.57.2" go install github.com/anchore/syft/cmd/syft@v1.57.2
+      # The five secrets goreleaser's notarize section reads. All five, or none: with none, a
+      # pushed tag is refused unless CLD_ALLOW_UNSIGNED_MACOS is 1; a run by hand goes on.
+      - name: Whether the signing secrets are set
+        id: signing
+        env:
+          EVENT: ${{ github.event_name }}
+          ALLOW_UNSIGNED: ${{ vars.CLD_ALLOW_UNSIGNED_MACOS }}
+          HAS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 != '' }}
+          HAS_SIGN_PASSWORD: ${{ secrets.MACOS_SIGN_PASSWORD != '' }}
+          HAS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID != '' }}
+          HAS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID != '' }}
+          HAS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY != '' }}
+        run: |
+          set="$HAS_SIGN_P12 $HAS_SIGN_PASSWORD $HAS_NOTARY_ISSUER_ID $HAS_NOTARY_KEY_ID $HAS_NOTARY_KEY"
+          if [ "$set" = "true true true true true" ]; then
+            echo "signed=true" >>"$GITHUB_OUTPUT"
+            echo "macOS signing and notarisation: on"
+            exit 0
+          fi
+          if [ "$set" != "false false false false false" ]; then
+            echo "some of the five MACOS_* secrets are set and some are not ($set): set all five, or none" >&2
+            exit 1
+          fi
+          if [ "$EVENT" = push ] && [ "$ALLOW_UNSIGNED" != 1 ]; then
+            echo "no signing secrets: refusing a release with unsigned macOS binaries; set the repository variable CLD_ALLOW_UNSIGNED_MACOS to 1 to release them unsigned" >&2
+            exit 1
+          fi
+          echo "signed=false" >>"$GITHUB_OUTPUT"
+          echo "macOS signing and notarisation: off; the macOS binaries are not signed, and the cask is not published"
+      # The step that sees the signing secrets. --skip=before: no hook runs, so no repository
+      # code runs here; goreleaser compiles the tagged source and signs the result. It reads
+      # .goreleaser.yaml, whose whole content TestReleaseConfig pins.
+      - name: Rebuild, sign and notarise
+        env:
+          MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
+          MACOS_SIGN_PASSWORD: ${{ secrets.MACOS_SIGN_PASSWORD }}
+          MACOS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
+          MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
+        run: |
+          set -o pipefail
+          version=$(sed -n 's/^GORELEASER_VERSION := //p' Makefile)
+          test -n "$version"
+          export GOTOOLCHAIN="$(go env GOVERSION)"
+          go run "github.com/goreleaser/goreleaser/v2@${version}" release --clean --skip=before,publish 2>&1 | tee "$RUNNER_TEMP/goreleaser.log"
+      - name: The rebuild is the tested build
+        run: |
+          grep -E '_(linux|windows)_[a-z0-9]+\.(tar\.gz|zip)$' "$RUNNER_TEMP/unsigned/dist/checksums.txt" >"$RUNNER_TEMP/tested.txt"
+          grep -E '_(linux|windows)_[a-z0-9]+\.(tar\.gz|zip)$' dist/checksums.txt >"$RUNNER_TEMP/rebuilt.txt"
+          test "$(wc -l <"$RUNNER_TEMP/tested.txt")" -eq 4
+          diff "$RUNNER_TEMP/tested.txt" "$RUNNER_TEMP/rebuilt.txt"
+      - name: Keep goreleaser's notarisation lines
+        run: grep -E 'notariz|sign & notarize' "$RUNNER_TEMP/goreleaser.log" >"$RUNNER_TEMP/notary.log" || test "$(wc -c <"$RUNNER_TEMP/goreleaser.log")" -gt 0
+      # The SHA-512 of exactly the files in checksums.txt (goreleaser writes one algorithm),
+      # after signing, in shell: this job runs no repository code.
+      - name: Write the SHA-512 checksums
+        run: |
+          cd dist
+          while read -r _ name; do sha512sum -- "$name"; done <checksums.txt >checksums.sha512.txt
+          sha512sum -c checksums.sha512.txt
+      - name: Collect the signed files
+        run: |
+          mkdir "$RUNNER_TEMP/signed"
+          cp dist/cld_*.tar.gz dist/cld_*.zip dist/cld_*.sbom.json dist/checksums.txt dist/checksums.sha512.txt "$RUNNER_TEMP/notary.log" "$RUNNER_TEMP/signed/"
+          mkdir -p "$RUNNER_TEMP/signed/homebrew/Casks"
+          cp dist/homebrew/Casks/cld.rb "$RUNNER_TEMP/signed/homebrew/Casks/"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed
+          path: ${{ runner.temp }}/signed/
+          if-no-files-found: error
+          # A run by hand on a tag keeps its signed files one day: nothing attests or reviews them.
+          retention-days: ${{ github.event_name == 'push' && 30 || 1 }}
+
+  packages:
+    name: Check notarisation, build and test the packages (no secrets)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      notarised: ${{ steps.notary.outputs.notarised }}
+    env:
+      TAG: ${{ github.ref_name }}
+      CLD_ALLOW_INTERNAL_README: ${{ vars.CLD_ALLOW_INTERNAL_README }}
+    steps:
+      - name: Check the tag before make reads it
+        run: |
+          if ! [[ "$TAG" =~ $TAG_PATTERN ]]; then
+            echo "not a release tag: vX.Y.Z, optionally with -alpha.N, -beta.N or -rc.N" >&2
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.22.3"
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed
+          path: dist
+      # Unsigned macOS binaries: a pushed tag goes on only with CLD_ALLOW_UNSIGNED_MACOS=1 and a
+      # README.md that says so; a run by hand goes on. Either way the cask is not published.
+      - name: Check signing and notarisation
+        id: notary
+        env:
+          SIGNED: ${{ needs.sign.outputs.signed }}
+          EVENT: ${{ github.event_name }}
+          ALLOW_UNSIGNED: ${{ vars.CLD_ALLOW_UNSIGNED_MACOS }}
+          CLD_MACOS_TEAM_ID: ${{ vars.CLD_MACOS_TEAM_ID }}
+        run: |
+          if [ "$SIGNED" != true ]; then
+            if [ "$EVENT" = push ]; then
+              if [ "$ALLOW_UNSIGNED" != 1 ]; then
+                echo "the macOS binaries are not signed: refusing the release (the repository variable CLD_ALLOW_UNSIGNED_MACOS is not 1)" >&2
+                exit 1
+              fi
+              if ! grep -qF -- "$UNSIGNED_MACOS_NOTICE" README.md; then
+                echo "the macOS binaries are not signed and README.md does not say so: add this to its install section: $UNSIGNED_MACOS_NOTICE" >&2
+                exit 1
+              fi
+            fi
+            echo "no signing secrets: the macOS binaries are not signed, and the cask will not be published"
+            echo "notarised=false" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python3 packaging/check_macos_signed.py --log dist/notary.log
+          echo "notarised=true" >>"$GITHUB_OUTPUT"
+      - name: Build and test the wheels and npm packages from the signed archives
+        run: |
+          make release-packages TAG="$TAG"
+          python3 packaging/pip/test_wheels.py
+          python3 packaging/npm/test_npm.py
+          mkdir -p "$RUNNER_TEMP/packages/npm-pack" "$RUNNER_TEMP/packages/pip"
+          cp dist/pip/*.whl "$RUNNER_TEMP/packages/pip/"
+          for d in dist/npm/*/; do npm pack --pack-destination "$RUNNER_TEMP/packages/npm-pack" "$d"; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: ${{ runner.temp }}/packages/
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'push' && 30 || 1 }}
+
+  attest:
+    name: Attest build provenance
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [sign, packages]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      id-token: write # sign the attestations
+      attestations: write # store them
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed
+          path: signed
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: packages
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            signed/cld_*.tar.gz
+            signed/cld_*.zip
+            signed/cld_*.sbom.json
+            signed/checksums.txt
+            signed/checksums.sha512.txt
+            signed/homebrew/Casks/cld.rb
+            packages/pip/*.whl
+            packages/npm-pack/*.tgz
+
+  draft:
+    name: Draft the GitHub release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [sign, attest]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Not the signing environment: this job holds no secret, only its own token.
+    environment:
+      name: release
+    permissions:
+      contents: write # create the draft release and upload its files
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      SIGNED: ${{ needs.sign.outputs.signed }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed
+          path: signed
+      - name: Refuse if a release for the tag exists
+        run: |
+          # Lists drafts too (this token can write). A failed request stops the job here.
+          existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name == \"$TAG\") | .id")
+          if [ -n "$existing" ]; then
+            echo "a release for $TAG already exists (draft or published); delete the draft, keeping its notes, to make it again" >&2
+            exit 1
+          fi
+      - name: Create the draft release
+        run: |
+          pre=""
+          case "$TAG" in *-*) pre=--prerelease ;; esac
+          notes="$RUNNER_TEMP/notes.md"
+          printf 'cld %s. Release notes to follow.\n' "$TAG" >"$notes"
+          if [ "$SIGNED" != true ]; then
+            printf '\n%s %s\n' "$UNSIGNED_MACOS_NOTICE" "$UNSIGNED_MACOS_EFFECT" >>"$notes"
+          fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag $pre \
+            --title "cld $TAG" --notes-file "$notes" \
+            signed/cld_*.tar.gz signed/cld_*.zip signed/cld_*.sbom.json signed/checksums.txt \
+            signed/checksums.sha512.txt
+
+  pypi:
+    name: Publish to PyPI
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && vars.CLD_PUBLISH_PYPI == 'true'
+    needs: [draft, packages]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: pypi
+      url: https://pypi.org/project/cloudinary-cli/
+    # PyPI authenticates with an API token, the organisation secret PYPI_API_TOKEN, which only
+    # the publish step receives. No id-token: no trusted publishing, and no PEP 740
+    # attestations, which PyPI accepts only from a trusted publisher (the build provenance of
+    # every wheel is the attest job's).
+    permissions:
+      contents: read # read the release: a draft is not visible with this token
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: The GitHub release must be published first
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft | grep -qx false; then
+            echo "the release $TAG is still a draft (or missing): publish it, then re-run this job" >&2
+            exit 1
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed
+          path: signed
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: packages
+      # The expected digests come from this run's artifact, never from the release.
+      - name: The release's files are this run's
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          dir="$RUNNER_TEMP/release"
+          mkdir "$dir"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$dir"
+          # The names this run drafted, from its own artifact. Every entry of the release, dot
+          # files included (find, not a glob), must be one of them, a regular file, and the same
+          # bytes; none may be missing. Plain bash 3.2 (no associative array) and cmp, so the same
+          # script runs, and is tested, on a maintainer's Mac.
+          want=()
+          for f in signed/cld_*.tar.gz signed/cld_*.zip signed/cld_*.sbom.json signed/checksums.txt signed/checksums.sha512.txt; do
+            test -f "$f"
+            want+=("${f#signed/}")
+          done
+          bad=0
+          seen=0
+          while IFS= read -r -d '' path; do
+            name="${path#"$dir"/}"
+            seen=$((seen + 1))
+            known=0
+            for w in "${want[@]}"; do
+              if [ "$w" = "$name" ]; then known=1; fi
+            done
+            if [ "$known" -ne 1 ] || [ -L "$path" ] || [ ! -f "$path" ]; then
+              printf 'the release has an entry this run did not build: %q\n' "$name" >&2
+              bad=1
+            elif ! cmp -s "$path" "signed/$name"; then
+              printf 'on the release, %q differs from the file this run built\n' "$name" >&2
+              bad=1
+            fi
+          done < <(find "$dir" -mindepth 1 -maxdepth 1 -print0)
+          if [ "$seen" -ne "${#want[@]}" ]; then
+            echo "the release has $seen entries, this run drafted ${#want[@]}" >&2
+            bad=1
+          fi
+          if [ "$bad" -ne 0 ]; then
+            echo "the release's files are not the files this run built and attested: refusing to publish" >&2
+            exit 1
+          fi
+      # A wheel already on PyPI is skipped only when it is this run's, byte for byte.
+      - name: Skip the wheels PyPI has, refuse different ones
+        id: pypi
+        env:
+          PYPI_JSON: https://pypi.org/pypi
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, sys, urllib.error, urllib.request
+          base = os.environ["PYPI_JSON"].rstrip("/")
+          upload = False
+          for name in sorted(os.listdir("packages/pip")):
+              if not name.endswith(".whl"):
+                  continue
+              path = os.path.join("packages/pip", name)
+              project, version = name.split("-")[:2]
+              try:
+                  with urllib.request.urlopen("%s/%s/%s/json" % (base, project, version), timeout=60) as r:
+                      have = {f["filename"]: f["digests"]["sha256"] for f in json.load(r).get("urls", [])}
+              except urllib.error.HTTPError as e:
+                  if e.code != 404:
+                      raise
+                  have = {}
+              with open(path, "rb") as f:
+                  digest = hashlib.sha256(f.read()).hexdigest()
+              if name not in have:
+                  upload = True
+              elif have[name] != digest:
+                  sys.exit("%s is on PyPI with SHA-256 %s, not this run's %s: publish a new version" % (name, have[name], digest))
+              else:
+                  print("%s is on PyPI with the same SHA-256; skipped" % name)
+                  os.remove(path)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write("upload=%s\n" % ("true" if upload else "false"))
+          PY
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        if: steps.pypi.outputs.upload == 'true'
+        with:
+          packages-dir: packages/pip/
+          password: ${{ secrets.PYPI_API_TOKEN }}
+          attestations: false
+
+  npm:
+    name: Publish to npm
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && vars.CLD_PUBLISH_NPM == 'true'
+    needs: [draft, packages]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: npm
+    permissions:
+      id-token: write # trusted publishing and provenance
+      contents: read # read the release: a draft is not visible with this token
+    env:
+      TAG: ${{ github.ref_name }}
+      ALLOW_PRERELEASE_LATEST: ${{ vars.CLD_NPM_ALLOW_PRERELEASE_LATEST }}
+    steps:
+      - name: The GitHub release must be published first
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft | grep -qx false; then
+            echo "the release $TAG is still a draft (or missing): publish it, then re-run this job" >&2
+            exit 1
+          fi
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.22.3"
+          registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed
+          path: signed
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: packages
+      # The expected digests come from this run's artifact, never from the release.
+      - name: The release's files are this run's
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          dir="$RUNNER_TEMP/release"
+          mkdir "$dir"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$dir"
+          # The names this run drafted, from its own artifact. Every entry of the release, dot
+          # files included (find, not a glob), must be one of them, a regular file, and the same
+          # bytes; none may be missing. Plain bash 3.2 (no associative array) and cmp, so the same
+          # script runs, and is tested, on a maintainer's Mac.
+          want=()
+          for f in signed/cld_*.tar.gz signed/cld_*.zip signed/cld_*.sbom.json signed/checksums.txt signed/checksums.sha512.txt; do
+            test -f "$f"
+            want+=("${f#signed/}")
+          done
+          bad=0
+          seen=0
+          while IFS= read -r -d '' path; do
+            name="${path#"$dir"/}"
+            seen=$((seen + 1))
+            known=0
+            for w in "${want[@]}"; do
+              if [ "$w" = "$name" ]; then known=1; fi
+            done
+            if [ "$known" -ne 1 ] || [ -L "$path" ] || [ ! -f "$path" ]; then
+              printf 'the release has an entry this run did not build: %q\n' "$name" >&2
+              bad=1
+            elif ! cmp -s "$path" "signed/$name"; then
+              printf 'on the release, %q differs from the file this run built\n' "$name" >&2
+              bad=1
+            fi
+          done < <(find "$dir" -mindepth 1 -maxdepth 1 -print0)
+          if [ "$seen" -ne "${#want[@]}" ]; then
+            echo "the release has $seen entries, this run drafted ${#want[@]}" >&2
+            bad=1
+          fi
+          if [ "$bad" -ne 0 ]; then
+            echo "the release's files are not the files this run built and attested: refusing to publish" >&2
+            exit 1
+          fi
+      - name: Publish, platform packages first, skipping versions already published
+        run: |
+          case "$TAG" in *-*) dist_tag=next ;; *) dist_tag=latest ;; esac
+          publish() {
+            set -- $(tar -xOzf "$1" package/package.json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["name"], d["version"])') "$1"
+            if [ "$(npm view "$1@$2" version 2>/dev/null)" = "$2" ]; then
+              want="sha512-$(openssl dgst -sha512 -binary "$3" | base64 -w0)"
+              have=$(npm view "$1@$2" dist.integrity)
+              if [ "$have" != "$want" ]; then
+                echo "$1@$2 is published with different contents ($have), not this run's ($want): publish a new version" >&2
+                exit 1
+              fi
+              echo "$1@$2 is already published with the same contents; skipped"
+            else
+              npm publish "$3" --provenance --access public --tag "$dist_tag"
+            fi
+          }
+          main=""
+          for t in packages/npm-pack/*.tgz; do
+            if tar -xOzf "$t" package/package.json | grep -q '"optionalDependencies"'; then main="$t"; else publish "$t"; fi
+          done
+          test -n "$main"
+          publish "$main"
+      - name: latest must not be a pre-release
+        run: |
+          bad=0
+          for t in packages/npm-pack/*.tgz; do
+            name=$(tar -xOzf "$t" package/package.json | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])')
+            latest=$(npm view "$name" dist-tags.latest 2>/dev/null || true)
+            echo "$name: latest is ${latest:-none}"
+            case "$latest" in *-*)
+              if [ "$ALLOW_PRERELEASE_LATEST" != true ]; then
+                echo "$name: latest points at the pre-release $latest: publish a 0.0.0 placeholder first, or set CLD_NPM_ALLOW_PRERELEASE_LATEST" >&2
+                bad=1
+              fi
+              ;;
+            esac
+          done
+          exit "$bad"
+
+  homebrew:
+    name: Publish the Homebrew cask
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') && vars.CLD_PUBLISH_HOMEBREW == 'true' && needs.packages.outputs.notarised == 'true'
+    needs: [draft, packages]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: homebrew
+    permissions:
+      contents: read # read the release: a draft is not visible with this token
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: The GitHub release must be published first
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft | grep -qx false; then
+            echo "the release $TAG is still a draft (or missing): publish it, then re-run this job; the cask downloads from it" >&2
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: packaging/release.env
+          sparse-checkout-cone-mode: false
+      - name: The tap
+        id: tap
+        run: |
+          tap=$(sed -n 's/^CLD_HOMEBREW_TAP=//p' packaging/release.env)
+          if ! [[ "$tap" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ ]]; then
+            echo "CLD_HOMEBREW_TAP in packaging/release.env is not owner/name: $tap" >&2
+            exit 1
+          fi
+          echo "owner=${tap%%/*}" >>"$GITHUB_OUTPUT"
+          echo "name=${tap#*/}" >>"$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed
+          path: signed
+      # The expected digests come from this run's artifact, never from the release.
+      - name: The release's files are this run's
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          dir="$RUNNER_TEMP/release"
+          mkdir "$dir"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$dir"
+          # The names this run drafted, from its own artifact. Every entry of the release, dot
+          # files included (find, not a glob), must be one of them, a regular file, and the same
+          # bytes; none may be missing. Plain bash 3.2 (no associative array) and cmp, so the same
+          # script runs, and is tested, on a maintainer's Mac.
+          want=()
+          for f in signed/cld_*.tar.gz signed/cld_*.zip signed/cld_*.sbom.json signed/checksums.txt signed/checksums.sha512.txt; do
+            test -f "$f"
+            want+=("${f#signed/}")
+          done
+          bad=0
+          seen=0
+          while IFS= read -r -d '' path; do
+            name="${path#"$dir"/}"
+            seen=$((seen + 1))
+            known=0
+            for w in "${want[@]}"; do
+              if [ "$w" = "$name" ]; then known=1; fi
+            done
+            if [ "$known" -ne 1 ] || [ -L "$path" ] || [ ! -f "$path" ]; then
+              printf 'the release has an entry this run did not build: %q\n' "$name" >&2
+              bad=1
+            elif ! cmp -s "$path" "signed/$name"; then
+              printf 'on the release, %q differs from the file this run built\n' "$name" >&2
+              bad=1
+            fi
+          done < <(find "$dir" -mindepth 1 -maxdepth 1 -print0)
+          if [ "$seen" -ne "${#want[@]}" ]; then
+            echo "the release has $seen entries, this run drafted ${#want[@]}" >&2
+            bad=1
+          fi
+          if [ "$bad" -ne 0 ]; then
+            echo "the release's files are not the files this run built and attested: refusing to publish" >&2
+            exit 1
+          fi
+      # The cask follows the newest stable release: a pre-release never moves it (the job's
+      # condition skips one; this step refuses it too), and a stable tag moves it only when it
+      # is the highest stable version published, so re-running an older run cannot move it back.
+      # Versions are compared as numbers of up to 18 digits each, padded as text: no overflow.
+      - name: The tag is the newest stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          key() {
+            [[ "$1" =~ ^v([0-9]{1,18})\.([0-9]{1,18})\.([0-9]{1,18})$ ]] || return 1
+            local z=000000000000000000 m="${BASH_REMATCH[1]}" n="${BASH_REMATCH[2]}" p="${BASH_REMATCH[3]}"
+            m="$z$m"; n="$z$n"; p="$z$p"
+            printf '%s.%s.%s\n' "${m: -18}" "${n: -18}" "${p: -18}"
+          }
+          if ! mine=$(key "$TAG"); then
+            echo "$TAG is not a stable release: the cask follows stable releases only" >&2
+            exit 1
+          fi
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name')
+          newest=""
+          for t in $tags; do
+            k=$(key "$t") || continue
+            if [[ "$k" > "$newest" ]]; then newest="$k"; fi
+          done
+          if [ "$mine" != "$newest" ]; then
+            echo "$TAG is not the newest stable release: the cask would go back to an older version" >&2
+            exit 1
+          fi
+      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        id: app
+        with:
+          client-id: ${{ vars.HOMEBREW_TAP_APP_CLIENT_ID }}
+          private-key: ${{ secrets.HOMEBREW_TAP_APP_PRIVATE_KEY }}
+          owner: ${{ steps.tap.outputs.owner }}
+          repositories: ${{ steps.tap.outputs.name }}
+          permission-contents: write
+      - name: Push Casks/cld.rb to the tap
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          TAP: ${{ steps.tap.outputs.owner }}/${{ steps.tap.outputs.name }}
+        run: |
+          file=signed/homebrew/Casks/cld.rb
+          sha=$(gh api "repos/$TAP/contents/Casks/cld.rb" --jq .sha 2>/dev/null || true)
+          gh api -X PUT "repos/$TAP/contents/Casks/cld.rb" \
+            -f message="cld $TAG" \
+            -f content="$(base64 -w0 "$file")" \
+            ${sha:+-f sha="$sha"} >/dev/null
+          echo "updated Casks/cld.rb in $TAP for $TAG"
+
+  dry-run:
+    name: Dry run (builds everything, publishes nothing)
+    if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'
+    needs: gates
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Check the tag before make reads it
+        run: |
+          if ! [[ "$TAG" =~ $TAG_PATTERN ]]; then
+            echo "not a release tag: vX.Y.Z, optionally with -alpha.N, -beta.N or -rc.N" >&2
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.22.3"
+          package-manager-cache: false
+      - name: Snapshot build, cask, wheels and npm packages, with their tests
+        run: make release-dry-run DRY_RUN_TAG="$TAG"
+      - name: Pack the npm packages
+        run: |
+          mkdir -p dist/npm-pack
+          for d in dist/npm/*/; do npm pack --pack-destination dist/npm-pack "$d"; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dry-run
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/checksums.txt
+            dist/checksums.sha512.txt
+            dist/pip/
+            dist/npm-pack/
+            dist/homebrew/Casks/cld.rb
+          if-no-files-found: error
+          retention-days: 7

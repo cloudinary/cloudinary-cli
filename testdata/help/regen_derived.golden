@@ -1,0 +1,23 @@
+Usage:
+  cld regen_derived <transformation> [flags]
+
+Regenerate the derived assets of a transformation; asks first (-F or --yes).
+
+Each derived asset made with the transformation is generated again and invalidated on the CDN,
+which counts toward transformation usage. Without -A only the first -n (default 10) are regenerated.
+A named transformation may be given with or without its t_ prefix.
+
+Flags:
+  -A, --auto-paginate               Regenerate every derived asset, not only the first -n
+  -w, --concurrent-workers int      Requests at once, at least 1 (default 30)
+      --eager-async                 Regenerate in the background (old -ea)
+      --eager-notification-url url  Webhook url told when the regeneration is done (old -enu)
+  -F, --force                       Do not ask before regenerating (the same as --yes)
+  -n, --max-results int             Without -A, how many derived assets, 1 to 500 (default 10)
+
+Examples:
+  cld regen_derived t_thumbnail -F
+  cld regen_derived c_fill,w_100,h_100 -A --yes
+  cld regen_derived thumbnail -A -ea -enu https://example.com/hook --dry-run
+
+Run `cld --help` to see the global flags.

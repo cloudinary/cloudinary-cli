@@ -1,0 +1,24 @@
+Usage:
+  cld debug contract [flags]
+
+Diagnostic: exercise the output contract. Not a product command.
+
+Flags:
+      --ask                 Need an answer (a name); --name supplies it, else prompt in a terminal
+      --batch n             Return a batch of n items
+      --destroy             Overwrite the state file in --state-dir; asks first in a terminal, else needs --yes; honours --dry-run
+      --emit-extras         Add a warning, a tip and one next action of each kind
+      --emit-secret         Put a registered secret and a cloudinary:// URL in the data, hints and errors (all masked)
+      --fail CODE           Fail with this error CODE (see cld errors)
+      --fail-items k        With --batch, make the last k items fail
+      --http-status status  With --fail, build the error from this HTTP status (400 to 599)
+      --name value          With --ask, answer with this value instead of a prompt
+      --state-dir dir       With --destroy, the dir whose state file is overwritten
+
+Examples:
+  cld debug contract --json
+  cld debug contract --fail NOT_FOUND --json
+  cld debug contract --batch 3 --fail-items 1 --json
+  cld debug contract --ask --name alice --json
+
+Run `cld --help` to see the global flags.

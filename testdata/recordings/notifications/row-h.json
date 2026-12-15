@@ -1,0 +1,53 @@
+{
+ "row": "h",
+ "operation": "upload",
+ "shows": "upload with async=true of a source that does not exist: one notification with error and no notification_type",
+ "request": {
+  "path": "/image/upload",
+  "params": {
+   "file": "https://example.com/cld-cli-does-not-exist-rec01.png",
+   "public_id": "cld-cli-test/rec01-h",
+   "async": "true",
+   "notification_url": "poll://*",
+   "batch_id": "cld-rec01-h_asyncfail"
+  }
+ },
+ "response": {
+  "status": "pending",
+  "resource_type": "image",
+  "type": "upload",
+  "public_id": "cld-cli-test/rec01-h",
+  "batch_id": "cld-rec01-h_asyncfail"
+ },
+ "reads": [
+  {
+   "messages": [
+    {
+     "receipt_handle": "handle-h-1",
+     "batch_id": "cld-rec01-h_asyncfail",
+     "timestamp": "1796299175",
+     "signature": "<signature>",
+     "signed_payload": "eyJiYXRjaF9pZCI6ImNsZC1yZWMwMS1oX2FzeW5jZmFpbCIsImVycm9yIjp7ImJhdGNoX2lkIjoiY2xkLXJlYzAxLWhfYXN5bmNmYWlsIiwibWVzc2FnZSI6IlJlc291cmNlIG5vdCBmb3VuZCAtIGh0dHBzOi8vZXhhbXBsZS5jb20vY2xkLWNsaS1kb2VzLW5vdC1leGlzdC1yZWMwMS5wbmciLCJzdGF0dXMiOjQwNH0sIm5vdGlmaWNhdGlvbl9jb250ZXh0Ijp7InRyaWdnZXJlZF9hdCI6IjIwMjYtMTItMDNUMTE6NTk6MzQuNjUxOTcwWiIsInRyaWdnZXJlZF9ieSI6eyJhdXRoX2lkIjoiMTIzNDU2Nzg5MDEyMzQ1IiwiYXV0aF90eXBlIjoiYXBpX2tleSIsImlkIjoiMTIzNDU2Nzg5MDEyMzQ1Iiwic291cmNlIjoiYXBpIn19LCJzaWduYXR1cmVfa2V5IjoiOTg3NjU0MzIxMDk4NzY1In0",
+     "payload": {
+      "batch_id": "cld-rec01-h_asyncfail",
+      "error": {
+       "batch_id": "cld-rec01-h_asyncfail",
+       "message": "Resource not found - https://example.com/cld-cli-does-not-exist-rec01.png",
+       "status": 404
+      },
+      "notification_context": {
+       "triggered_at": "2026-12-03T11:59:34.651970Z",
+       "triggered_by": {
+        "auth_id": "123456789012345",
+        "auth_type": "api_key",
+        "id": "123456789012345",
+        "source": "api"
+       }
+      },
+      "signature_key": "987654321098765"
+     }
+    }
+   ]
+  }
+ ]
+}

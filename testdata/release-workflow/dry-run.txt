@@ -1,0 +1,48 @@
+  dry-run:
+    name: Dry run (builds everything, publishes nothing)
+    if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'
+    needs: gates
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Check the tag before make reads it
+        run: |
+          if ! [[ "$TAG" =~ $TAG_PATTERN ]]; then
+            echo "not a release tag: vX.Y.Z, optionally with -alpha.N, -beta.N or -rc.N" >&2
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.22.3"
+          package-manager-cache: false
+      - name: Snapshot build, cask, wheels and npm packages, with their tests
+        run: make release-dry-run DRY_RUN_TAG="$TAG"
+      - name: Pack the npm packages
+        run: |
+          mkdir -p dist/npm-pack
+          for d in dist/npm/*/; do npm pack --pack-destination dist/npm-pack "$d"; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dry-run
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/checksums.txt
+            dist/checksums.sha512.txt
+            dist/pip/
+            dist/npm-pack/
+            dist/homebrew/Casks/cld.rb
+          if-no-files-found: error
+          retention-days: 7

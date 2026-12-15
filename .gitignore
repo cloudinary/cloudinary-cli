@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+bin/
+dist/
+# Completion scripts generated for the release archives (.goreleaser.yaml before hook).
+/completions/

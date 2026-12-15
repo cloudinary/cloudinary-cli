@@ -1,0 +1,72 @@
+  packages:
+    name: Check notarisation, build and test the packages (no secrets)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      notarised: ${{ steps.notary.outputs.notarised }}
+    env:
+      TAG: ${{ github.ref_name }}
+      CLD_ALLOW_INTERNAL_README: ${{ vars.CLD_ALLOW_INTERNAL_README }}
+    steps:
+      - name: Check the tag before make reads it
+        run: |
+          if ! [[ "$TAG" =~ $TAG_PATTERN ]]; then
+            echo "not a release tag: vX.Y.Z, optionally with -alpha.N, -beta.N or -rc.N" >&2
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.22.3"
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed
+          path: dist
+      # Unsigned macOS binaries: a pushed tag goes on only with CLD_ALLOW_UNSIGNED_MACOS=1 and a
+      # README.md that says so; a run by hand goes on. Either way the cask is not published.
+      - name: Check signing and notarisation
+        id: notary
+        env:
+          SIGNED: ${{ needs.sign.outputs.signed }}
+          EVENT: ${{ github.event_name }}
+          ALLOW_UNSIGNED: ${{ vars.CLD_ALLOW_UNSIGNED_MACOS }}
+          CLD_MACOS_TEAM_ID: ${{ vars.CLD_MACOS_TEAM_ID }}
+        run: |
+          if [ "$SIGNED" != true ]; then
+            if [ "$EVENT" = push ]; then
+              if [ "$ALLOW_UNSIGNED" != 1 ]; then
+                echo "the macOS binaries are not signed: refusing the release (the repository variable CLD_ALLOW_UNSIGNED_MACOS is not 1)" >&2
+                exit 1
+              fi
+              if ! grep -qF -- "$UNSIGNED_MACOS_NOTICE" README.md; then
+                echo "the macOS binaries are not signed and README.md does not say so: add this to its install section: $UNSIGNED_MACOS_NOTICE" >&2
+                exit 1
+              fi
+            fi
+            echo "no signing secrets: the macOS binaries are not signed, and the cask will not be published"
+            echo "notarised=false" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python3 packaging/check_macos_signed.py --log dist/notary.log
+          echo "notarised=true" >>"$GITHUB_OUTPUT"
+      - name: Build and test the wheels and npm packages from the signed archives
+        run: |
+          make release-packages TAG="$TAG"
+          python3 packaging/pip/test_wheels.py
+          python3 packaging/npm/test_npm.py
+          mkdir -p "$RUNNER_TEMP/packages/npm-pack" "$RUNNER_TEMP/packages/pip"
+          cp dist/pip/*.whl "$RUNNER_TEMP/packages/pip/"
+          for d in dist/npm/*/; do npm pack --pack-destination "$RUNNER_TEMP/packages/npm-pack" "$d"; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: ${{ runner.temp }}/packages/
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'push' && 30 || 1 }}

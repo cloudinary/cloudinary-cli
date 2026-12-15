@@ -1,0 +1,16 @@
+Usage:
+  cld download <public_id> [flags]
+
+Save an asset's original to a local file; asks before replacing one.
+
+Flags:
+      --resource-type type  The asset's type: image, video or raw (default image)
+      --to path             Save to this file path, or into this existing directory (default: the current directory)
+      --type type           The delivery type: upload, private or authenticated (default upload)
+
+Examples:
+  cld download sample
+  cld download products/shoe --to ./images/
+  cld download intro --resource-type video --to intro.mp4 --yes
+
+Run `cld --help` to see the global flags.

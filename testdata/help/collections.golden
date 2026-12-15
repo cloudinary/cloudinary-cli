@@ -1,0 +1,25 @@
+Usage:
+  cld collections <method> [args]... [key=value]... [old options] [flags]
+
+Run a Collections API method in the old CLI's grammar.
+
+The words after the method are its arguments, then key=value parameters, as in the old
+CLI 1.18.0. Values: true and false are booleans, then JSON, else a string.
+
+Old options (anywhere after collections; after -- every word goes to the method):
+  -o KEY VALUE  A parameter kept as a string; repeat a key for a list
+  -O KEY VALUE  A parameter typed as above
+  -F            Skip the confirmations, as --yes does
+  -ls           List the methods (also with no method)
+  --save FILE   Also write the output to FILE
+  -d            Print the API reference address
+
+Deletes ask first: off a terminal pass -F or --yes.
+Stdout is the server's JSON, unchanged. A tip on stderr shows the new command.
+
+Examples:
+  cld collections -ls
+  cld collections collections max_results=10
+  cld collections create_collection Summer -o description Campaign --dry-run
+
+Run `cld --help` to see the global flags.

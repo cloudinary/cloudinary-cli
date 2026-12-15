@@ -1,0 +1,15 @@
+Usage:
+  cld get <public_id> [flags]
+
+Show one asset's details.
+
+Flags:
+      --resource-type type  The asset's type: image, video or raw (default image)
+      --type type           The delivery type: upload, private, authenticated... (default upload)
+
+Examples:
+  cld get sample
+  cld get products/shoe --fields public_id,bytes,secure_url
+  cld get intro --resource-type video
+
+Run `cld --help` to see the global flags.

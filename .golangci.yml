@@ -1,0 +1,44 @@
+version: "2"
+
+linters:
+  # "standard" is golangci-lint's default set: errcheck, govet, ineffassign, staticcheck, unused.
+  default: standard
+  enable:
+    - errcheck
+    - govet
+    - staticcheck
+    - unused
+    - depguard
+  settings:
+    depguard:
+      rules:
+        no-cloudinary-sdk:
+          list-mode: lax
+          files:
+            - $all
+          deny:
+            - pkg: github.com/cloudinary/cloudinary-go
+              desc: URL building, signing and API calls are our own code; the Go SDK is not used.
+        # Only internal/core/keychain imports go-keyring. internal/core/keychain/imports_test.go
+        # is the backstop: it also checks test files and every platform's files.
+        keyring-in-keychain-only:
+          list-mode: lax
+          files:
+            - $all
+            - "!**/internal/core/keychain/*.go"
+          deny:
+            - pkg: github.com/zalando/go-keyring
+              desc: only internal/core/keychain imports go-keyring; use keychain.Store.
+        keyring-deps-never-direct:
+          list-mode: lax
+          files:
+            - $all
+          deny:
+            - pkg: github.com/godbus/dbus
+              desc: used only through go-keyring, inside internal/core/keychain.
+            - pkg: github.com/danieljoos/wincred
+              desc: used only through go-keyring, inside internal/core/keychain.
+
+formatters:
+  enable:
+    - gofmt

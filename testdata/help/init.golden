@@ -1,0 +1,57 @@
+Usage:
+  cld init [flags]
+
+Set up credentials: connect an account, or get a temporary claimable cloud.
+
+When credentials are already set up (cld whoami shows them), cld init checks them and
+changes nothing. When none are, it creates a claimable cloud: a Cloudinary cloud that works at
+once, delivers media only to the addresses it was created from, and is removed after about 24
+hours unless a person claims it with the claim link in the result. Off a terminal it creates
+one without asking; so it does at a terminal with --no-input (--non-interactive) or CI=true or
+CI=1, which mean nobody is there to answer. At a terminal that can prompt it asks first, and also
+offers to connect an account you have by pasting its CLOUDINARY_URL (not shown as you type).
+--claimable creates without asking. Configurations saved with none the default are left alone
+unless --claimable is given; a partial or broken setup is reported, never replaced.
+
+The new cloud is saved as cld config -n saves one, and made the default: the secret and the
+claim link in the system keychain when one is usable, otherwise in the config file with a
+warning. --env-file also writes the CLOUDINARY_URL line, secret included, to that file (mode
+0600, or appended to); a file that already sets CLOUDINARY_URL is refused before anything is
+created. The request that creates a cloud is sent once and never retried. Several cld init
+runs at the same moment create only one cloud between them. A saved claimable cloud past its
+expiry is checked: still accepted more than 6 hours later, it is recorded as claimed; rejected
+by the service, a new one is created beside it, and made the default only if the old one was
+the default (or with --set-default). The old configuration stays saved (cld config -rm removes
+it): cld init never removes a configuration.
+
+cld cannot ask the service whether a claimable cloud has been claimed, so until it records a
+claim, commands that hand out delivery URLs warn, and cld whoami shows claimed: unknown. Once a
+person has claimed the cloud, cld init --mark-claimed records that in its saved configuration
+(the default, or the one named with --profile): locally only, creating nothing and changing
+nothing at the service; it checks the credentials first with one read, unless --no-check.
+
+The default view leaves out advice and guidance, which are for agents: --json shows them, as do
+--fields advice, --fields guidance and --fields all.
+
+Columns: name, cloud_name, action, source, store, default, claim_url, expires_at, delivery_ips,
+env_file
+More with --fields: advice, guidance (or --fields all)
+
+Flags:
+      --claimable      With nothing set up, create a claimable cloud without asking
+      --email address  Pre-fill the claim page with this email address
+      --env-file file  Also write the CLOUDINARY_URL line to this file
+      --goal words     What you are trying to do, in a few words (2 to 300 characters)
+      --ip address     Also deliver media to this address until claimed (repeatable, up to 3)
+      --mark-claimed   Record that a person has claimed this claimable cloud (stored locally; creates nothing)
+      --name name      Save the new configuration as name (default: the cloud name)
+      --no-check       With credentials set up, do not check them with the service
+      --set-default    Make a connected account the default (a created cloud always is)
+      --store where    where the new secret goes: keychain or file (default: keychain when usable)
+
+Examples:
+  cld init --json
+  cld init
+  cld init --claimable --env-file .env
+
+Run `cld --help` to see the global flags.

@@ -1,0 +1,19 @@
+Usage:
+  cld migrate <upload_mapping> <file> [flags]
+
+Have Cloudinary fetch a file of URLs through an auto-upload mapping.
+
+Each URL in the file that starts with the mapping's template is requested through its
+delivery URL, so Cloudinary fetches and stores it in the mapping's folder. URLs that do not
+start with the template are reported as skipped.
+
+Flags:
+  -d, --delimiter separator  The separator between URLs; \n, \t and \r\n are read as those characters (default "\n")
+  -v, --verbose              Name each URL and its status in the progress events
+
+Examples:
+  cld migrate legacy urls.txt
+  cld migrate legacy urls.csv -d ,
+  cld migrate legacy urls.txt --dry-run
+
+Run `cld --help` to see the global flags.

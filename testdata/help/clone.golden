@@ -1,0 +1,32 @@
+Usage:
+  cld clone <target> [flags]
+
+Copy assets found by a search to another product environment.
+
+The target is the name of a saved configuration (the old CLI's config file), or a
+cloudinary://<api_key>:<api_secret>@<cloud_name> address. Prefer a saved name: an address
+typed on the command line stays in the shell history. The source is the current
+credentials. Assets are found with -se (default: every upload, private and authenticated
+asset) and copied with the same public ID, type, resource type, display name, asset folder
+and access control, plus the fields named by -fi (tags, context). An asset already at the
+target is kept unless -ow is given. Restricted assets are fetched by the target through a
+signed URL that expires after -ue seconds. More than one page of matches (500), and -ow,
+ask first (-F or --yes off a terminal).
+
+Flags:
+      --async                   Let the target copy in the background
+  -w, --concurrent-workers int  Uploads at once, 1 or more (default 30)
+      --copy-field field        Also copy this field: tags or context; repeat or separate with commas (old -fi, --fields)
+  -F, --force                   Copy without asking, for more than one page of matches or -ow (as --yes)
+      --notification-url url    The target calls this url for each copy (old -nu)
+      --overwrite               Replace assets already at the target; asks first unless -F or --yes (old -ow)
+      --search-exp expression   Copy the assets matching this search expression (old -se; default: all)
+      --url-expiry int          Seconds a signed source URL stays valid (old -ue) (default 3600)
+
+Examples:
+  cld clone staging -fi tags,context -F
+  cld clone staging -se tags:hero -w 10 --yes
+  cld clone staging -se folder:products -ow -F
+  cld clone staging --dry-run
+
+Run `cld --help` to see the global flags.

@@ -1,0 +1,39 @@
+[1mUsage:[0m
+  cld <command> [flags]
+
+[1mCommands:[0m
+  [38;2;63;95;255mupload[0m          Upload files, folders or remote files; re-running skips what is already there.
+  [38;2;63;95;255mls[0m              List assets: one page, or every page of IDs with -q.
+  [38;2;63;95;255mget[0m             Show one asset's details.
+  [38;2;63;95;255murl[0m             Build an asset's delivery URL with no network call (the asset need not exist).
+  [38;2;63;95;255msearch[0m          Search assets with a search expression; one page, or every page with -A.
+  [38;2;63;95;255mtag[0m             Add a tag to assets, or remove it; re-running is safe.
+  [38;2;63;95;255mmv[0m              Rename an asset, or move assets into an asset folder.
+  [38;2;63;95;255mrm[0m              Remove assets by public ID; asks first (--yes off a terminal).
+  [38;2;63;95;255mdownload[0m        Save an asset's original to a local file; asks before replacing one.
+  [38;2;63;95;255msync[0m            Keep a local folder and a Cloudinary folder in step (--push or --pull).
+  [38;2;63;95;255mupload_dir[0m      Upload a folder of assets, keeping its folder structure.
+  [38;2;63;95;255mclone[0m           Copy assets found by a search to another product environment.
+  [38;2;63;95;255mregen_derived[0m   Regenerate the derived assets of a transformation; asks first (-F or --yes).
+  [38;2;63;95;255mmigrate[0m         Have Cloudinary fetch a file of URLs through an auto-upload mapping.
+  [38;2;63;95;255msearch_folders[0m  Search folders with a search expression; one page, or every page with -A.
+  [38;2;63;95;255mapi[0m             Call any Cloudinary API operation (177 operations in 34 groups).
+  [38;2;63;95;255madmin[0m           Run an Admin API method in the old CLI's grammar.
+  [38;2;63;95;255muploader[0m        Run an Upload API method in the old CLI's grammar.
+  [38;2;63;95;255mlearn[0m           Print a guide for agents: rules, commands, workflows, errors, transformations.
+  [38;2;63;95;255minit[0m            Set up credentials: connect an account, or get a temporary claimable cloud.
+  [38;2;63;95;255mlogin[0m           Sign in with a browser and save clouds of the account as configurations.
+  [38;2;63;95;255mlogout[0m          End a sign-in: revoke it, delete its tokens and remove its configurations.
+  [38;2;63;95;255mconfig[0m          Show, list and save configurations, and choose the default.
+  [38;2;63;95;255mwhoami[0m          Show which credentials cld would use, and check them.
+  [38;2;63;95;255merrors[0m          List the error codes, their exit codes and how to fix them.
+  [38;2;63;95;255mcompletion[0m      Print a shell completion script for bash, zsh, fish or PowerShell.
+
+[1mGlobal flags:[0m
+  Output:  [1m--json[0m  [1m--ndjson[0m  [1m-q[0m/[1m--ids[0m  [1m-0[0m/[1m--null[0m  [1m--fields[0m <fields>  [1m--jq[0m <expression>  [1m--quiet[0m
+  Safety:  [1m--no-input[0m ([1m--non-interactive[0m)  [1m--yes[0m  [1m--dry-run[0m
+  Run:     [1m--profile[0m <name>  [1m--timeout[0m <secs>  [1m--max-wait[0m <secs>  [1m--referral[0m <value>
+  Help:    [1m--help[0m  [1m--version[0m
+
+[2mRun `cld <command> --help` for details, `cld errors` for error codes and fixes, `cld --version` for the version.[0m
+[2mRun `cld --help --all` to see what each global flag does.[0m

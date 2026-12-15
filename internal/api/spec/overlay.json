@@ -1,0 +1,557 @@
+{
+ "comment": "Hand-written input to internal/api/gen. Each operation entry says why it exists. Keys: groups.<kebab tag>.{name,summary}; operations.<operationId>.{why,name,aliases,remove_aliases,write,destructive,list_key,id_field,cursor_param,secret_params,param_order,drop_body_params,body_flags,param_help,note,replaces}. param_help replaces a parameter's description where cld needs to say more (its first sentence is the short help); note is one line of help below the summary; replaces marks an update that replaces the whole object, read first with the GET named by read and merged unless --replace is given. The generator fails on a key that matches no group, operation or parameter, and on a non-GET operation that has neither an x-speakeasy-mcp hint nor a 'write' entry here. exclude lists elements the descriptions call internal in prose only, each as {operation, why} or {schema, property, why} (a property of components/schemas); they get no command, parameter, help or completion, and neither does an element marked x-speakeasy-ignore, which needs no entry. The generator fails on an exclude entry that matches nothing and on an operations entry for an excluded operation. extra_operations is reserved and not implemented: the generator rejects a non-empty list.",
+ "exclude": [
+  {
+   "operation": "getResourceByBody",
+   "why": "Its response schema, resource_internal_response, carries additional internal fields when accessed over the internal transport, per the published description: not offered. getResourceByPublicId reads the same asset."
+  },
+  {
+   "operation": "updateResourceByBody",
+   "why": "Its response schema, resource_internal_response, carries additional internal fields when accessed over the internal transport, per the published description: not offered. updateResourceByPublicId updates the same asset."
+  },
+  {
+   "operation": "listResourcesByContainerId",
+   "why": "Each item of its response is the schema resource_internal_response, which carries additional internal fields when accessed over the internal transport, per the published description: not offered. listResourcesByAssetFolder lists the assets of the same folder."
+  },
+  {
+   "schema": "resource_update_by_body_request",
+   "property": "admin_context",
+   "why": "The published description says it is for the service's own use, not part of the public API: not offered."
+  },
+  {
+   "schema": "resource_update_by_body_request",
+   "property": "skip_permission_check",
+   "why": "The published description says it is for the service's own use only, not part of the public API: not offered."
+  }
+ ],
+ "groups": {
+  "roles": {
+   "summary": "View system roles, manage custom roles, and assign them to principals."
+  }
+ },
+ "operations": {
+  "upload": {
+   "why": "No hint. Creates an asset. Not destructive: overwrite is a parameter, and the upload command defaults it to false.",
+   "write": true,
+   "param_order": [
+    "file",
+    "public_id",
+    "asset_folder",
+    "folder",
+    "tags",
+    "upload_preset",
+    "overwrite",
+    "use_filename",
+    "unique_filename",
+    "resource_type",
+    "type",
+    "context",
+    "metadata",
+    "eager",
+    "transformation",
+    "notification_url"
+   ]
+  },
+  "uploadNoResourceType": {
+   "why": "No hint. Creates an asset, like upload.",
+   "write": true,
+   "param_order": [
+    "file",
+    "public_id",
+    "asset_folder",
+    "folder",
+    "tags",
+    "upload_preset",
+    "overwrite",
+    "use_filename",
+    "unique_filename",
+    "type",
+    "context",
+    "metadata",
+    "eager",
+    "transformation",
+    "notification_url"
+   ]
+  },
+  "uploadChunk": {
+   "why": "No hint. Uploads one part of a large file. Same most used parameters as upload.",
+   "write": true,
+   "param_order": [
+    "file",
+    "public_id",
+    "asset_folder",
+    "folder",
+    "tags",
+    "upload_preset",
+    "overwrite",
+    "use_filename",
+    "unique_filename",
+    "type",
+    "context",
+    "metadata",
+    "eager",
+    "transformation",
+    "notification_url"
+   ]
+  },
+  "destroyAsset": {
+   "why": "No hint. Deletes an asset.",
+   "write": true,
+   "destructive": true
+  },
+  "explodeResource": {
+   "why": "No hint. Creates derived images from the pages of a file.",
+   "write": true
+  },
+  "explicitAsset": {
+   "why": "No hint. Applies eager transformations, tags, context or metadata to an existing asset.",
+   "write": true,
+   "param_order": [
+    "public_id",
+    "type",
+    "eager",
+    "eager_async",
+    "tags",
+    "context",
+    "metadata",
+    "invalidate",
+    "overwrite",
+    "notification_url"
+   ]
+  },
+  "generateArchive": {
+   "why": "No hint. Creates an archive asset (and can store it).",
+   "write": true
+  },
+  "text": {
+   "why": "No hint. Creates an image asset from text.",
+   "write": true
+  },
+  "concat": {
+   "why": "No hint. Creates a video asset from segments.",
+   "write": true
+  },
+  "restoreResourcesByAssetIDs": {
+   "why": "No hint. Restores deleted assets from backup.",
+   "write": true
+  },
+  "deleteResourcesByPublicId": {
+   "why": "No hint. DELETE: deletes assets by public ID, prefix or all. The body's resource_type repeats the path parameter (SDK only, says the description). next_cursor continues a deletion of more than 1000 assets; the response is one object, not a list.",
+   "write": true,
+   "destructive": true,
+   "drop_body_params": [
+    "resource_type"
+   ],
+   "list_key": ""
+  },
+  "updateResourceByPublicId": {
+   "why": "No hint. Updates an asset's tags, context, metadata and settings.",
+   "write": true
+  },
+  "deleteBackupVersions": {
+   "why": "No hint. DELETE: deletes backed-up versions for good.",
+   "write": true,
+   "destructive": true
+  },
+  "renameAsset": {
+   "why": "idempotentHint makes it a write. Not destructive: replacing an existing asset at to_public_id needs overwrite=true, which callers must guard (ask, or require --yes off a terminal)."
+  },
+  "createAssetRelationsByAssetId": {
+   "why": "No hint. Adds relations between assets.",
+   "write": true
+  },
+  "createAssetRelationsByPublicId": {
+   "why": "No hint. Adds relations between assets.",
+   "write": true
+  },
+  "deleteAssetRelationsByPublicId": {
+   "why": "No hint. DELETE: removes relations between assets.",
+   "write": true,
+   "destructive": true
+  },
+  "createFolder": {
+   "why": "No hint. Creates a folder.",
+   "write": true
+  },
+  "searchFoldersPost": {
+   "why": "No hint. POST form of the folder search: reads only. Folders are named by path in the other folder operations.",
+   "write": false,
+   "id_field": "path"
+  },
+  "assignFolderRoles": {
+   "why": "No hint. Assigns or removes folder roles for a principal.",
+   "write": true
+  },
+  "evalUploadParams": {
+   "why": "No hint. Evaluates an eval expression against the given upload parameters and returns the result; nothing is stored.",
+   "write": false
+  },
+  "createInitialBackup": {
+   "why": "No hint. Starts a backup of existing assets.",
+   "write": true
+  },
+  "generate_image": {
+   "why": "No hint. Generates and stores an image.",
+   "write": true
+  },
+  "generate_image_from_images": {
+   "why": "No hint. Generates and stores an image.",
+   "write": true
+  },
+  "createVideoGenerateJob": {
+   "why": "No hint. Starts a video generation job.",
+   "write": true
+  },
+  "createImageToVideoPrompt": {
+   "why": "No hint. Creates a stored prompt.",
+   "write": true
+  },
+  "createCollection": {
+   "why": "No hint. Creates a collection.",
+   "write": true
+  },
+  "addCollectionAssets": {
+   "why": "No hint. Adds assets to a collection.",
+   "write": true
+  },
+  "createCollectionPublicPage": {
+   "why": "No hint. Publishes a collection page. The page is open to anyone with the link until an update sets protection, and show_download_original_option only hides the page's download menu item: originals stay reachable at their delivery URLs.",
+   "write": true,
+   "note": "The new page is open to anyone with its link: create sets no protection; add it with update-collection-public-page --protection-mode email_otp, and set --expires-at.",
+   "param_help": {
+    "show_download_original_option": "Whether the page offers viewers a menu item to download originals; off only hides that item. The originals stay reachable at their delivery URLs: to protect them, restrict the assets themselves (access control, or a private or authenticated delivery type). Omit to use the account default set by an administrator in the Media Library Preferences."
+   }
+  },
+  "getFolderById": {
+   "why": "Only idempotentHint, which would make it a write. PUT used as a read: returns one folder.",
+   "write": false
+  },
+  "getFolderByPath": {
+   "why": "Only idempotentHint, which would make it a write. PUT used as a read: returns one folder.",
+   "write": false
+  },
+  "getFolderDescendants": {
+   "why": "Only idempotentHint, which would make it a write. PUT used as a read: lists a folder's descendants. A list that is not paged: the list is under folders. Folders are named by path in the other folder operations.",
+   "write": false,
+   "list_key": "folders",
+   "id_field": "path"
+  },
+  "createTransformation": {
+   "why": "No hint. Creates a named transformation. The path parameter is the name and the body's transformation is the definition, so the body property gets the flag --definition.",
+   "write": true,
+   "body_flags": {
+    "transformation": "definition"
+   }
+  },
+  "createUploadPreset": {
+   "why": "No hint. Creates an upload preset.",
+   "write": true
+  },
+  "updateUploadPreset": {
+   "why": "The body's name repeats the path parameter that names the preset. The service replaces the whole preset with the settings sent and clears every other one (a PUT with only tags leaves the preset with only tags), so cld reads the preset and merges. The read does not include f_auto in transformation and eager; list-upload-presets returns both as the stored text (unchanged after a merged PUT), so the merge takes those two from the list.",
+   "drop_body_params": [
+    "name"
+   ],
+   "note": "The service replaces the whole preset: this command reads it first and sends the given settings merged over the current ones (--replace sends only what is given), so a change someone else makes between the read and the write is overwritten. A read of a preset does not include f_auto in its transformation and eager settings, so for those two, when the preset has them and you do not pass them, the command takes the stored text from list-upload-presets (one call per 500 presets, at most 10) and sends it back unchanged; if the listing does not show it as text, nothing is sent: pass --transformation and --eager with the full value from your own source, or --replace. To clear one setting, pass it empty, for example --tags ''. --metadata and --context replace the whole value: pass every key to keep.",
+   "replaces": {
+    "read": "getUploadPreset",
+    "settings": "settings",
+    "noun": "upload preset",
+    "list": "listUploadPresets"
+   }
+  },
+  "createUploadMapping": {
+   "why": "No hint. Creates an upload mapping.",
+   "write": true
+  },
+  "replaceUploadMappings": {
+   "why": "No hint. Replaces every upload mapping, so mappings not given are lost: destructive.",
+   "write": true,
+   "destructive": true
+  },
+  "createTrigger": {
+   "why": "No hint. Creates a webhook trigger.",
+   "write": true
+  },
+  "testTrigger": {
+   "why": "readOnlyHint, but it runs an existing webhook trigger against the given sample data, so it can reach the trigger's notification URL. A write, so --dry-run never sends it.",
+   "write": true
+  },
+  "createStreamingProfile": {
+   "why": "No hint. Creates a streaming profile.",
+   "write": true
+  },
+  "createMetadataField": {
+   "why": "No hint. Creates a metadata field.",
+   "write": true
+  },
+  "updateMetadataField": {
+   "why": "The body's external_id repeats the path parameter that names the field.",
+   "drop_body_params": [
+    "external_id"
+   ]
+  },
+  "searchMetadataFieldDatasource": {
+   "why": "No hint. POST search across datasources: reads only.",
+   "write": false
+  },
+  "reorderMetadataFields": {
+   "why": "No hint. Changes the order of all metadata fields.",
+   "write": true
+  },
+  "reorderMetadataField": {
+   "why": "No hint. Moves one metadata field.",
+   "write": true
+  },
+  "searchDatasourceInMDField": {
+   "why": "No hint. POST search in one field's datasource: reads only. A list that is not paged: the list is under values.",
+   "write": false,
+   "list_key": "values"
+  },
+  "restoreMetadataFieldDatasource": {
+   "why": "No hint. Restores deleted datasource values.",
+   "write": true
+  },
+  "createMetadataRule": {
+   "why": "No hint. Creates a metadata rule.",
+   "write": true
+  },
+  "createProductEnvironment": {
+   "why": "No hint (legacy provisioning). Creates a product environment.",
+   "write": true
+  },
+  "updateProductEnvironment": {
+   "why": "No hint (legacy provisioning). Updates a product environment.",
+   "write": true
+  },
+  "deleteProductEnvironment": {
+   "why": "No hint (legacy provisioning). DELETE: deletes a product environment and its assets.",
+   "write": true,
+   "destructive": true
+  },
+  "generateAccessKey": {
+   "why": "No hint (legacy provisioning). Creates an API key and secret; the response carries the secret.",
+   "write": true
+  },
+  "deleteAccessKeyByName": {
+   "why": "No hint (legacy provisioning). DELETE: deletes an access key.",
+   "write": true,
+   "destructive": true
+  },
+  "updateAccessKey": {
+   "why": "No hint (legacy provisioning). Updates an access key (name, enabled).",
+   "write": true
+  },
+  "deleteAccessKey": {
+   "why": "No hint (legacy provisioning). DELETE: deletes an access key.",
+   "write": true,
+   "destructive": true
+  },
+  "createUser": {
+   "why": "No hint (legacy provisioning). Creates a user.",
+   "write": true
+  },
+  "updateUser": {
+   "why": "No hint (legacy provisioning). Updates a user.",
+   "write": true
+  },
+  "deleteUser": {
+   "why": "No hint (legacy provisioning). DELETE: deletes a user.",
+   "write": true,
+   "destructive": true
+  },
+  "createUserGroup": {
+   "why": "No hint (legacy provisioning). Creates a user group.",
+   "write": true
+  },
+  "updateUserGroup": {
+   "why": "No hint (legacy provisioning). Updates a user group.",
+   "write": true
+  },
+  "deleteUserGroup": {
+   "why": "No hint (legacy provisioning). DELETE: deletes a user group.",
+   "write": true,
+   "destructive": true
+  },
+  "addUserToUserGroup": {
+   "why": "No hint (legacy provisioning). Adds a user to a group.",
+   "write": true
+  },
+  "removeUserFromUserGroup": {
+   "why": "No hint (legacy provisioning). DELETE: removes a user from a group.",
+   "write": true,
+   "destructive": true
+  },
+  "inspect": {
+   "why": "The list is nested under data.",
+   "list_key": "data.principals"
+  },
+  "inspectMultiple": {
+   "why": "The list is nested under data.",
+   "list_key": "data.principals"
+  },
+  "listResourceTypes": {
+   "why": "A list that is not paged: the list is under resource_types.",
+   "list_key": "resource_types"
+  },
+  "listResourcesByAssetIDs": {
+   "why": "A list that is not paged: the list is under resources.",
+   "list_key": "resources"
+  },
+  "visualSearchAssets": {
+   "why": "A list that is not paged: the list is under resources.",
+   "list_key": "resources"
+  },
+  "getImageToVideoPrompts": {
+   "why": "A list that is not paged: the list is under data.",
+   "list_key": "data"
+  },
+  "listCollectionPublicPages": {
+   "why": "A list that is not paged: the list is under data.",
+   "list_key": "data"
+  },
+  "listTrigger": {
+   "why": "A list that is not paged: the list is under triggers.",
+   "list_key": "triggers"
+  },
+  "listMetadataFields": {
+   "why": "A list that is not paged: the list is under metadata_fields.",
+   "list_key": "metadata_fields"
+  },
+  "listMetadataRules": {
+   "why": "A list that is not paged: the list is under metadata_rules.",
+   "list_key": "metadata_rules"
+  },
+  "getProductEnvironments": {
+   "why": "A list that is not paged: the list is under sub_accounts.",
+   "list_key": "sub_accounts"
+  },
+  "getGroupsForUser": {
+   "why": "A list that is not paged: the list is under groups.",
+   "list_key": "groups"
+  },
+  "getSubAccountsForUser": {
+   "why": "A list that is not paged: the list is under sub_accounts.",
+   "list_key": "sub_accounts"
+  },
+  "getUserGroups": {
+   "why": "A list that is not paged: the list is under user_groups.",
+   "list_key": "user_groups"
+  },
+  "getUsersInUserGroup": {
+   "why": "A list that is not paged: the list is under users.",
+   "list_key": "users"
+  },
+  "getSystemPolicies": {
+   "why": "A list that is not paged: the list is under data.",
+   "list_key": "data"
+  },
+  "getRoles": {
+   "why": "A list that is not paged: the list is under data.",
+   "list_key": "data"
+  },
+  "getPrincipalRoles": {
+   "why": "A list that is not paged: the list is under data.",
+   "list_key": "data"
+  },
+  "getRolePrincipals": {
+   "why": "A list that is not paged: the list is under data.",
+   "list_key": "data"
+  },
+  "listRootFolders": {
+   "why": "A list that is not paged: the list is under folders. Folders are named by path in the other folder operations.",
+   "list_key": "folders",
+   "id_field": "path"
+  },
+  "showFolder": {
+   "why": "A list that is not paged: the list is under folders. Folders are named by path in the other folder operations.",
+   "list_key": "folders",
+   "id_field": "path"
+  },
+  "searchFolders": {
+   "why": "Folders are named by path in the other folder operations.",
+   "id_field": "path"
+  },
+  "getStreamingProfiles": {
+   "why": "A list that is not paged: the list is under data. Profiles are named by name in the other streaming-profile operations.",
+   "list_key": "data",
+   "id_field": "name"
+  },
+  "listResourcesByAssetFolder": {
+   "why": "This operation returns every resource type whatever resource_type is: one folder of 30 images and 4 videos read with resource_type video and with raw returned the same 34 rows of both types, so looping over the types repeats every asset.",
+   "param_help": {
+    "resource_type": "This operation returns every resource type in the folder, whatever is given. To list one type, filter on resource_type in the result rather than calling once per type."
+   }
+  },
+  "listUploadPresets": {
+   "why": "Presets are named by name in the other upload-preset operations.",
+   "id_field": "name"
+  },
+  "listUploadMappings": {
+   "why": "Mappings are named by folder in the other upload-mapping operations.",
+   "id_field": "folder"
+  },
+  "getAccessKeys": {
+   "why": "Access keys are named by api_key in the other access-key operations.",
+   "id_field": "api_key"
+  },
+  "getResourceByPublicId": {
+   "why": "derived_next_cursor pages the asset's derived list; the response is one asset, so there is no list key.",
+   "cursor_param": "derived_next_cursor",
+   "list_key": ""
+  },
+  "getResourceByAssetId": {
+   "why": "derived_next_cursor pages the asset's derived list; the response is one asset, so there is no list key.",
+   "cursor_param": "derived_next_cursor",
+   "list_key": ""
+  },
+  "listImages": {
+   "why": "Most used parameters first (the list operations take no context parameter).",
+   "param_order": [
+    "max_results",
+    "next_cursor",
+    "prefix",
+    "type",
+    "tags"
+   ]
+  },
+  "listVideos": {
+   "why": "Most used parameters first (the list operations take no context parameter).",
+   "param_order": [
+    "max_results",
+    "next_cursor",
+    "prefix",
+    "type",
+    "tags"
+   ]
+  },
+  "listRawFiles": {
+   "why": "Most used parameters first (the list operations take no context parameter).",
+   "param_order": [
+    "max_results",
+    "next_cursor",
+    "prefix",
+    "type",
+    "tags"
+   ]
+  },
+  "searchAssets": {
+   "why": "Most used parameters first.",
+   "param_order": [
+    "expression",
+    "max_results",
+    "next_cursor",
+    "sort_by",
+    "with_field",
+    "fields"
+   ]
+  },
+  "updateCollectionPublicPage": {
+   "why": "The description of show_download_original_option suggests it protects originals; off only hides the page's menu item.",
+   "param_help": {
+    "show_download_original_option": "Whether the page offers viewers a menu item to download originals; off only hides that item. The originals stay reachable at their delivery URLs: to protect them, restrict the assets themselves (access control, or a private or authenticated delivery type). Omit to leave the current value unchanged."
+   }
+  }
+ },
+ "extra_operations": []
+}

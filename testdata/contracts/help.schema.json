@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "cld help as JSON",
+  "description": "Stdout of `cld [command] --help --json`. Child commands are listed, not expanded.",
+  "type": "object",
+  "required": ["name", "summary", "usage"],
+  "additionalProperties": false,
+  "properties": {
+    "name": { "type": "string", "description": "Full command path, for example `cld errors`." },
+    "summary": { "type": "string", "minLength": 1 },
+    "usage": { "type": "string", "minLength": 1 },
+    "version": { "type": "string", "description": "At the root only." },
+    "flags": { "type": "array", "items": { "$ref": "#/$defs/flag" } },
+    "global_flags": {
+      "type": "array",
+      "description": "At the root only.",
+      "items": { "$ref": "#/$defs/flag" }
+    },
+    "examples": { "type": "array", "items": { "type": "string" } },
+    "commands": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "summary"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "summary": { "type": "string" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "flag": {
+      "type": "object",
+      "required": ["name", "type", "description"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "pattern": "^--[a-z0-9][a-z0-9-]*$" },
+        "short": { "type": "string", "pattern": "^-[a-zA-Z0-9]$" },
+        "type": { "enum": ["bool", "string", "int", "list"] },
+        "default": { "type": "string" },
+        "description": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

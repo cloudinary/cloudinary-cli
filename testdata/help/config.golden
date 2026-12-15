@@ -1,0 +1,49 @@
+Usage:
+  cld config [-ls | -s <name> | -n <name> <address> | -url <address> | -rm <name> | -d <name> | -ud] [flags]
+
+Show, list and save configurations, and choose the default.
+
+One action per command:
+  (none)                       Show the configuration in use
+  -ls                          List the saved configurations, the environment and -c
+  -s <name>                    Show one saved configuration
+  -n <name> <address>          Save an address under a name (checked with the service first)
+  -url <address>               Save an address under its cloud name
+                               --store keychain|file chooses where the secret goes
+  -rm <name>                   Remove a saved configuration
+  -d <name>                    Make a saved configuration the default
+  -ud                          Clear the default
+  -r [<name>]                  Refresh the token of a cld login sign-in, unless still fresh
+  -ra                          The same for every sign-in; -f refreshes fresh tokens too
+
+Secrets are always shown as ****. A new name's secret goes to the system keychain when one is
+usable, and its name and address without the secret to cld-profiles.json; otherwise, or with
+--store file, the whole address goes to the old CLI's config file
+(~/.cloudinary-cli/config.json, or $CLOUDINARY_HOME/config.json), with a warning when that was
+not asked for. A name already saved stays where it is; --store moves it. Both files are written
+under the config file's lock.
+
+Flags:
+  -d, --default name          Make the saved configuration name the default
+  -f, --force                 With -r or -ra, refresh tokens that are still fresh too
+      --from-url address      Save address under its cloud name (old -url)
+      --lock-timeout seconds  Wait up to this many seconds for another CLI process to release the file (default 5)
+      --ls                    List the saved configurations (old -ls)
+  -n, --new name address      Save name address: the old two-value form -n NAME ADDRESS
+      --no-check              Save without checking the credentials with the service
+  -r, --refresh name          Refresh the sign-in token of name (default: the one in use), unless still fresh
+      --refresh-all           Refresh the token of every sign-in that needs it (old -ra)
+      --rm name               Remove the saved configuration name (old -rm)
+      --set-default           With -n or -url, make the saved configuration the default
+  -s, --show name             Show the saved configuration name
+      --store where           With -n or -url, where the secret goes: keychain or file (default: keychain when usable)
+      --unset-default         Clear the default (old -ud)
+
+Examples:
+  cld config
+  cld config -ls
+  cld config -ls --json
+  cld config -ls -j
+  cld config -ud
+
+Run `cld --help` to see the global flags.

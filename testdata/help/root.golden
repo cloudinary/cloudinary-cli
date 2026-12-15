@@ -1,0 +1,39 @@
+Usage:
+  cld <command> [flags]
+
+Commands:
+  upload          Upload files, folders or remote files; re-running skips what is already there.
+  ls              List assets: one page, or every page of IDs with -q.
+  get             Show one asset's details.
+  url             Build an asset's delivery URL with no network call (the asset need not exist).
+  search          Search assets with a search expression; one page, or every page with -A.
+  tag             Add a tag to assets, or remove it; re-running is safe.
+  mv              Rename an asset, or move assets into an asset folder.
+  rm              Remove assets by public ID; asks first (--yes off a terminal).
+  download        Save an asset's original to a local file; asks before replacing one.
+  sync            Keep a local folder and a Cloudinary folder in step (--push or --pull).
+  upload_dir      Upload a folder of assets, keeping its folder structure.
+  clone           Copy assets found by a search to another product environment.
+  regen_derived   Regenerate the derived assets of a transformation; asks first (-F or --yes).
+  migrate         Have Cloudinary fetch a file of URLs through an auto-upload mapping.
+  search_folders  Search folders with a search expression; one page, or every page with -A.
+  api             Call any Cloudinary API operation (177 operations in 34 groups).
+  admin           Run an Admin API method in the old CLI's grammar.
+  uploader        Run an Upload API method in the old CLI's grammar.
+  learn           Print a guide for agents: rules, commands, workflows, errors, transformations.
+  init            Set up credentials: connect an account, or get a temporary claimable cloud.
+  login           Sign in with a browser and save clouds of the account as configurations.
+  logout          End a sign-in: revoke it, delete its tokens and remove its configurations.
+  config          Show, list and save configurations, and choose the default.
+  whoami          Show which credentials cld would use, and check them.
+  errors          List the error codes, their exit codes and how to fix them.
+  completion      Print a shell completion script for bash, zsh, fish or PowerShell.
+
+Global flags:
+  Output:  --json  --ndjson  -q/--ids  -0/--null  --fields <fields>  --jq <expression>  --quiet
+  Safety:  --no-input (--non-interactive)  --yes  --dry-run
+  Run:     --profile <name>  --timeout <secs>  --max-wait <secs>  --referral <value>
+  Help:    --help  --version
+
+Run `cld <command> --help` for details, `cld errors` for error codes and fixes, `cld --version` for the version.
+Run `cld --help --all` to see what each global flag does.

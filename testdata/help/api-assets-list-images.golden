@@ -1,0 +1,23 @@
+Usage:
+  cld api assets list-images [flags]
+Get image assets
+HTTP: GET /v1_1/{cloud_name}/resources/image (read)
+
+Parameters:
+  --max-results int      Maximum number of results to return (1-500).
+  --next-cursor string   Cursor for pagination.
+  --prefix string        A public_id prefix.
+  --type string          The delivery type to filter by. One of: upload, private, authenticated, asset, fetch, url2png, facebook, twitter and 15 more (--help --all lists them).
+  --tags                 Whether to include the list of tag names assigned to each asset.
+  --public-ids list      An array of public IDs to return.
+  --direction asc|desc   The sort direction for the results. One of: asc, desc.
+  --start-at string      An ISO-8601 formatted timestamp.
+  --fields-param string  Additional fields to include in the response.
+
+Flags:
+  --allow-unknown  Send parameters this version does not know, and enum values it does not list
+  --strict-params  Reject any parameter this version does not know
+  --all            With --help, show every parameter
+Examples:
+  cld api assets list-images --max-results 10
+Run `cld --help` to see the global flags.

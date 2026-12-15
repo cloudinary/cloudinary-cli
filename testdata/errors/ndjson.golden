@@ -1,0 +1,14 @@
+{"code":"INTERNAL","exit_code":1,"meaning":"A bug in the CLI","fix":"Report it at https://github.com/cloudinary/cloudinary-cli/issues with the command that was run"}
+{"code":"USAGE","exit_code":2,"meaning":"Bad or missing arguments, unknown command, input needed but prompting is off","fix":"Shown per case; names the flag or the closest command"}
+{"code":"AUTH_MISSING","exit_code":3,"meaning":"No credentials found","fix":"Sign in or set credentials"}
+{"code":"AUTH_INVALID","exit_code":3,"meaning":"Credentials rejected","fix":"Sign in again or check the credentials"}
+{"code":"FORBIDDEN","exit_code":3,"meaning":"Credentials valid but not allowed to do this","fix":"Use credentials with access, or ask an admin"}
+{"code":"NOT_FOUND","exit_code":4,"meaning":"The named thing does not exist","fix":"Check the name; list what exists"}
+{"code":"CONFLICT","exit_code":5,"meaning":"The thing already exists or is in the wrong state","fix":"Shown per case"}
+{"code":"API","exit_code":6,"meaning":"The API rejected the request or failed","fix":"Read the server message; retry on a server failure"}
+{"code":"NETWORK","exit_code":7,"meaning":"The API could not be reached","fix":"Check the connection and proxy settings"}
+{"code":"RATE_LIMITED","exit_code":8,"meaning":"The rate limit was hit","fix":"Wait until the time given, then run the same command"}
+{"code":"TIMEOUT","exit_code":9,"meaning":"The operation did not finish in time","fix":"Retry, or raise the timeout"}
+{"code":"IO","exit_code":10,"meaning":"A local file could not be read or written","fix":"Check the path and permissions"}
+{"code":"PARTIAL","exit_code":11,"meaning":"A batch finished with some items failed","fix":"Retry only the failed items listed"}
+{"code":"CANCELLED","exit_code":130,"meaning":"Interrupted by the user","fix":"Run the command again"}

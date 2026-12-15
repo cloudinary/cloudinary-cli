@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "cld summary line",
+  "description": "The last line on stderr when a command runs with --json.",
+  "type": "object",
+  "required": ["ok"],
+  "additionalProperties": false,
+  "properties": {
+    "ok": { "type": "boolean" },
+    "completed": {
+      "const": true,
+      "description": "On a failure only: the command did its work (or, with dry_run, planned it) and only its output failed afterwards (--jq, --fields, -q). Do not run it again to retry."
+    },
+    "dry_run": { "const": true },
+    "outcome": {
+      "type": "string",
+      "minLength": 1,
+      "description": "With completed only: the outcome sentence the command reported."
+    },
+    "error": {
+      "type": "object",
+      "required": ["code", "exit_code", "message", "fix"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "INTERNAL", "USAGE", "AUTH_MISSING", "AUTH_INVALID", "FORBIDDEN", "NOT_FOUND",
+            "CONFLICT", "API", "NETWORK", "RATE_LIMITED", "TIMEOUT", "IO", "PARTIAL", "CANCELLED"
+          ]
+        },
+        "exit_code": { "type": "integer", "minimum": 1 },
+        "message": { "type": "string", "minLength": 1 },
+        "fix": { "type": "string", "minLength": 1 },
+        "http_status": { "type": "integer", "minimum": 100, "maximum": 599 },
+        "api_message": { "type": "string" },
+        "retry_after": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "items": {
+      "type": "object",
+      "required": ["total", "succeeded", "failed"],
+      "additionalProperties": false,
+      "properties": {
+        "total": { "type": "integer", "minimum": 0 },
+        "succeeded": { "type": "integer", "minimum": 0 },
+        "failed": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "warnings": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+    "tips": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+    "next_actions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["command", "kind"],
+        "additionalProperties": false,
+        "properties": {
+          "command": { "type": "string", "minLength": 1 },
+          "kind": { "enum": ["run", "template", "human"] },
+          "description": { "type": "string" }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "ok": { "const": false } } },
+      "then": { "required": ["error"] },
+      "else": { "not": { "required": ["error"] } }
+    },
+    {
+      "if": { "required": ["completed"] },
+      "then": { "properties": { "ok": { "const": false } } }
+    },
+    {
+      "if": { "required": ["outcome"] },
+      "then": { "required": ["completed"] }
+    }
+  ]
+}

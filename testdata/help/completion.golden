@@ -1,0 +1,25 @@
+Usage:
+  cld completion <bash|zsh|fish|powershell> [flags]
+
+Print a shell completion script for bash, zsh, fish or PowerShell.
+
+The script asks the binary for candidates on each TAB: commands, flags, fixed values and the
+names of saved configurations. It never makes a network call.
+
+Install it:
+  bash        Needs the bash-completion package. Load it in each new shell:
+                cld completion bash > ~/.local/share/bash-completion/completions/cld
+              Or for this shell only: source <(cld completion bash)
+  zsh         Write it as _cld in a directory on $fpath, then start a new shell:
+                mkdir -p ~/.zfunc && cld completion zsh > ~/.zfunc/_cld
+              with fpath=(~/.zfunc $fpath) and autoload -U compinit && compinit in ~/.zshrc.
+  fish        cld completion fish > ~/.config/fish/completions/cld.fish
+  powershell  For this session: cld completion powershell | Out-String | Invoke-Expression
+              To keep it, add that line to your $PROFILE.
+
+Examples:
+  cld completion bash
+  cld completion zsh
+  cld completion fish --json
+
+Run `cld --help` to see the global flags.

@@ -1,0 +1,29 @@
+Usage:
+  cld url <public_id> [transformation] [flags]
+
+Build an asset's delivery URL with no network call (the asset need not exist).
+
+Build an asset's delivery URL with an optional transformation, such as c_fill,h_200,w_300.
+
+No request is made: the URL is printed even when the asset does not exist, so check it by
+fetching it. The URL is HTTPS unless the credentials set secure=false. --sign signs it;
+--type authenticated always signs it; --type list adds .json to the public ID.
+-rt and --resource_type are accepted as the old forms of --resource-type.
+
+Flags:
+      --asset-version version  Put this asset version in the URL
+      --format format          Deliver in this format, such as webp or mp4
+  -o, --open                   Open the URL in a browser
+      --resource-type type     The asset type: image, video or raw (old forms -rt, --resource_type) (default image)
+  -s, --sign                   Sign the URL
+  -t, --type type              The delivery type: upload, private, authenticated, list... (default upload)
+
+Examples:
+  cld url sample
+  cld url sample c_fill,h_200,w_300
+  cld url sample c_fill,g_auto,h_200,w_300/f_auto/q_auto
+  cld url sample c_scale,w_300 --sign
+  cld url intro --resource-type video --format mp4
+  cld url sample --json
+
+Run `cld --help` to see the global flags.

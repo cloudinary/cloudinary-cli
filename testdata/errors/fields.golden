@@ -1,0 +1,15 @@
+CODE          EXIT_CODE
+INTERNAL      1
+USAGE         2
+AUTH_MISSING  3
+AUTH_INVALID  3
+FORBIDDEN     3
+NOT_FOUND     4
+CONFLICT      5
+API           6
+NETWORK       7
+RATE_LIMITED  8
+TIMEOUT       9
+IO            10
+PARTIAL       11
+CANCELLED     130

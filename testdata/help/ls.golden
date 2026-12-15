@@ -1,0 +1,35 @@
+Usage:
+  cld ls [folder] [flags]
+
+List assets: one page, or every page of IDs with -q.
+
+Without a folder it lists images. List videos and audio with --resource-type video, and
+other files (documents, CSV, ZIP...) with --resource-type raw: cld ls --resource-type raw
+With a folder, lists that asset folder's own assets of every type; a folder that does not
+exist lists none. On a cloud with fixed folders, list by public ID prefix instead:
+cld ls --prefix <folder>/
+Name tags in --fields to get each asset's tags too, for example --fields public_id,tags;
+--fields all does not include them.
+
+Columns: public_id, format, bytes, created_at, asset_folder
+More with --fields: resource_type, type, width, height, secure_url, display_name, asset_id
+(or --fields all)
+
+Flags:
+  -n, --max-results int     Assets per page, 1 to 500 (default 50)
+      --next-cursor string  Start at this page, from a previous listing's next action
+      --prefix text         Only public IDs that start with this text
+      --resource-type type  List assets of this type: image, video or raw (default image)
+  -t, --tag tag             Only assets with this tag
+      --type type           Only this delivery type: upload, private, authenticated...
+
+Examples:
+  cld ls
+  cld ls products
+  cld ls --resource-type video -n 10
+  cld ls --resource-type raw --prefix docs/
+  cld ls --fields public_id,tags
+  cld ls --prefix products/ -q
+  cld ls -t sale --json
+
+Run `cld --help` to see the global flags.

@@ -1,0 +1,2551 @@
+{
+ "old_cli": "1.18.0",
+ "sdk": "cloudinary-python 1.47.0",
+ "fields": {
+  "listed": "method names in the order `cld <family> -ls` prints them",
+  "printed_params": "the parameter list -ls prints (inspect.signature names, utils.py:58)",
+  "args": "getfullargspec(func).args: the names positional tokens fill, in order (utils.py:186)",
+  "required": "len(args) - len(defaults): this many leading tokens are positional whatever they contain (utils.py:191,200)",
+  "defaults": "defaults of the optional positional args",
+  "varkw": "the function takes **options",
+  "list_params": "docstring params whose type starts with 'list': values are split on commas (utils.py:223-229)",
+  "overflow_list_param": "the last list-typed docstring param, which receives extra positional tokens when no k=v names it (utils.py:213-221)",
+  "overflow_list_index": "its index in args; -1 means it is not positional and the extra tokens are dropped",
+  "root_shortcut": "where `cld <method>` is routed: admin, uploader, or a root command of that name (overrides.py:20-38)"
+ },
+ "root_commands": [
+  "admin",
+  "agent",
+  "clone",
+  "collections",
+  "config",
+  "couple",
+  "dog",
+  "login",
+  "logout",
+  "make",
+  "migrate",
+  "provisioning",
+  "regen_derived",
+  "sample",
+  "search",
+  "search_folders",
+  "sync",
+  "upload_dir",
+  "uploader",
+  "url",
+  "utils"
+ ],
+ "families": {
+  "admin": {
+   "listed": [
+    "ack_notifications",
+    "add_metadata_field",
+    "add_metadata_rule",
+    "add_related_assets",
+    "add_related_assets_by_asset_ids",
+    "analyze",
+    "call_metadata_rules_api",
+    "config",
+    "create_folder",
+    "create_streaming_profile",
+    "create_transformation",
+    "create_trigger",
+    "create_upload_mapping",
+    "create_upload_preset",
+    "delete_all_resources",
+    "delete_backed_up_assets",
+    "delete_datasource_entries",
+    "delete_derived_by_transformation",
+    "delete_derived_resources",
+    "delete_folder",
+    "delete_metadata_field",
+    "delete_metadata_rule",
+    "delete_related_assets",
+    "delete_related_assets_by_asset_ids",
+    "delete_resources",
+    "delete_resources_by_asset_ids",
+    "delete_resources_by_prefix",
+    "delete_resources_by_tag",
+    "delete_streaming_profile",
+    "delete_transformation",
+    "delete_trigger",
+    "delete_upload_mapping",
+    "delete_upload_preset",
+    "get_streaming_profile",
+    "list_metadata_fields",
+    "list_metadata_rules",
+    "list_streaming_profiles",
+    "metadata_field_by_field_id",
+    "notifications",
+    "ping",
+    "publish_by_ids",
+    "publish_by_prefix",
+    "publish_by_tag",
+    "rename_folder",
+    "reorder_metadata_field_datasource",
+    "reorder_metadata_fields",
+    "resource",
+    "resource_by_asset_id",
+    "resource_types",
+    "resources",
+    "resources_by_asset_folder",
+    "resources_by_asset_ids",
+    "resources_by_context",
+    "resources_by_ids",
+    "resources_by_moderation",
+    "resources_by_tag",
+    "restore",
+    "restore_by_asset_ids",
+    "restore_metadata_field_datasource",
+    "root_folders",
+    "subfolders",
+    "tags",
+    "test_trigger",
+    "transformation",
+    "transformations",
+    "triggers",
+    "update",
+    "update_metadata_field",
+    "update_metadata_field_datasource",
+    "update_metadata_rule",
+    "update_streaming_profile",
+    "update_transformation",
+    "update_trigger",
+    "update_upload_mapping",
+    "update_upload_preset",
+    "upload_mapping",
+    "upload_mappings",
+    "upload_preset",
+    "upload_presets",
+    "usage",
+    "visual_search"
+   ],
+   "methods": {
+    "ack_notifications": {
+     "printed_params": "receipt_handles, options",
+     "args": [
+      "receipt_handles"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [
+      "receipt_handles"
+     ],
+     "overflow_list_param": "receipt_handles",
+     "overflow_list_index": 0,
+     "signature": "(receipt_handles, **options)",
+     "root_shortcut": "admin"
+    },
+    "add_metadata_field": {
+     "printed_params": "field, options",
+     "args": [
+      "field"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(field, **options)",
+     "root_shortcut": "admin"
+    },
+    "add_metadata_rule": {
+     "printed_params": "rule, options",
+     "args": [
+      "rule"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(rule, **options)",
+     "root_shortcut": "admin"
+    },
+    "add_related_assets": {
+     "printed_params": "public_id, assets_to_relate, resource_type, type, options",
+     "args": [
+      "public_id",
+      "assets_to_relate",
+      "resource_type",
+      "type"
+     ],
+     "required": 2,
+     "defaults": {
+      "resource_type": "image",
+      "type": "upload"
+     },
+     "varkw": true,
+     "list_params": [
+      "assets_to_relate"
+     ],
+     "overflow_list_param": "assets_to_relate",
+     "overflow_list_index": 1,
+     "signature": "(public_id, assets_to_relate, resource_type='image', type='upload', **options)",
+     "root_shortcut": "admin"
+    },
+    "add_related_assets_by_asset_ids": {
+     "printed_params": "asset_id, assets_to_relate, options",
+     "args": [
+      "asset_id",
+      "assets_to_relate"
+     ],
+     "required": 2,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [
+      "assets_to_relate"
+     ],
+     "overflow_list_param": "assets_to_relate",
+     "overflow_list_index": 1,
+     "signature": "(asset_id, assets_to_relate, **options)",
+     "root_shortcut": "admin"
+    },
+    "analyze": {
+     "printed_params": "input_type, analysis_type, uri, options",
+     "args": [
+      "input_type",
+      "analysis_type",
+      "uri"
+     ],
+     "required": 2,
+     "defaults": {
+      "uri": null
+     },
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(input_type, analysis_type, uri=None, **options)",
+     "root_shortcut": "admin"
+    },
+    "call_metadata_rules_api": {
+     "printed_params": "method, uri, params, options",
+     "args": [
+      "method",
+      "uri",
+      "params"
+     ],
+     "required": 3,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(method, uri, params, **options)",
+     "root_shortcut": "admin"
+    },
+    "config": {
+     "printed_params": "options",
+     "args": [],
+     "required": 0,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(**options)",
+     "root_shortcut": "root command"
+    },
+    "create_folder": {
+     "printed_params": "path, options",
+     "args": [
+      "path"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(path, **options)",
+     "root_shortcut": "admin"
+    },
+    "create_streaming_profile": {
+     "printed_params": "name, options",
+     "args": [
+      "name"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [
+      "representations"
+     ],
+     "overflow_list_param": "representations",
+     "overflow_list_index": -1,
+     "signature": "(name, **options)",
+     "root_shortcut": "admin"
+    },
+    "create_transformation": {
+     "printed_params": "name, definition, options",
+     "args": [
+      "name",
+      "definition"
+     ],
+     "required": 2,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(name, definition, **options)",
+     "root_shortcut": "admin"
+    },
+    "create_trigger": {
+     "printed_params": "uri, event_type, uri_type, options",
+     "args": [
+      "uri",
+      "event_type",
+      "uri_type"
+     ],
+     "required": 2,
+     "defaults": {
+      "uri_type": null
+     },
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(uri, event_type, uri_type=None, **options)",
+     "root_shortcut": "admin"
+    },
+    "create_upload_mapping": {
+     "printed_params": "name, options",
+     "args": [
+      "name"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(name, **options)",
+     "root_shortcut": "admin"
+    },
+    "create_upload_preset": {
+     "printed_params": "options",
+     "args": [],
+     "required": 0,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(**options)",
+     "root_shortcut": "admin"
+    },
+    "delete_all_resources": {
+     "printed_params": "options",
+     "args": [],
+     "required": 0,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [
+      "transformations"
+     ],
+     "overflow_list_param": "transformations",
+     "overflow_list_index": -1,
+     "signature": "(**options)",
+     "root_shortcut": "admin"
+    },
+    "delete_backed_up_assets": {
+     "printed_params": "asset_id, version_ids, options",
+     "args": [
+      "asset_id",
+      "version_ids"
+     ],
+     "required": 2,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [
+      "version_ids"
+     ],
+     "overflow_list_param": "version_ids",
+     "overflow_list_index": 1,
+     "signature": "(asset_id, version_ids, **options)",
+     "root_shortcut": "admin"
+    },
+    "delete_datasource_entries": {
+     "printed_params": "field_external_id, entries_external_id, options",
+     "args": [
+      "field_external_id",
+      "entries_external_id"
+     ],
+     "required": 2,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [
+      "entries_external_id"
+     ],
+     "overflow_list_param": "entries_external_id",
+     "overflow_list_index": 1,
+     "signature": "(field_external_id, entries_external_id, **options)",
+     "root_shortcut": "admin"
+    },
+    "delete_derived_by_transformation": {
+     "printed_params": "public_ids, transformations, resource_type, type, invalidate, options",
+     "args": [
+      "public_ids",
+      "transformations",
+      "resource_type",
+      "type",
+      "invalidate"
+     ],
+     "required": 2,
+     "defaults": {
+      "resource_type": "image",
+      "type": "upload",
+      "invalidate": null
+     },
+     "varkw": true,
+     "list_params": [
+      "public_ids",
+      "transformations"
+     ],
+     "overflow_list_param": "transformations",
+     "overflow_list_index": 1,
+     "signature": "(public_ids, transformations, resource_type='image', type='upload', invalidate=None, **options)",
+     "root_shortcut": "admin"
+    },
+    "delete_derived_resources": {
+     "printed_params": "derived_resource_ids, options",
+     "args": [
+      "derived_resource_ids"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [
+      "derived_resource_ids"
+     ],
+     "overflow_list_param": "derived_resource_ids",
+     "overflow_list_index": 0,
+     "signature": "(derived_resource_ids, **options)",
+     "root_shortcut": "admin"
+    },
+    "delete_folder": {
+     "printed_params": "path, options",
+     "args": [
+      "path"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(path, **options)",
+     "root_shortcut": "admin"
+    },
+    "delete_metadata_field": {
+     "printed_params": "field_external_id, options",
+     "args": [
+      "field_external_id"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(field_external_id, **options)",
+     "root_shortcut": "admin"
+    },
+    "delete_metadata_rule": {
+     "printed_params": "rule_external_id, options",
+     "args": [
+      "rule_external_id"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(rule_external_id, **options)",
+     "root_shortcut": "admin"
+    },
+    "delete_related_assets": {
+     "printed_params": "public_id, assets_to_unrelate, resource_type, type, options",
+     "args": [
+      "public_id",
+      "assets_to_unrelate",
+      "resource_type",
+      "type"
+     ],
+     "required": 2,
+     "defaults": {
+      "resource_type": "image",
+      "type": "upload"
+     },
+     "varkw": true,
+     "list_params": [
+      "assets_to_unrelate"
+     ],
+     "overflow_list_param": "assets_to_unrelate",
+     "overflow_list_index": 1,
+     "signature": "(public_id, assets_to_unrelate, resource_type='image', type='upload', **options)",
+     "root_shortcut": "admin"
+    },
+    "delete_related_assets_by_asset_ids": {
+     "printed_params": "asset_id, assets_to_unrelate, options",
+     "args": [
+      "asset_id",
+      "assets_to_unrelate"
+     ],
+     "required": 2,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [
+      "assets_to_unrelate"
+     ],
+     "overflow_list_param": "assets_to_unrelate",
+     "overflow_list_index": 1,
+     "signature": "(asset_id, assets_to_unrelate, **options)",
+     "root_shortcut": "admin"
+    },
+    "delete_resources": {
+     "printed_params": "public_ids, options",
+     "args": [
+      "public_ids"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [
+      "public_ids",
+      "transformations"
+     ],
+     "overflow_list_param": "transformations",
+     "overflow_list_index": -1,
+     "signature": "(public_ids, **options)",
+     "root_shortcut": "admin"
+    },
+    "delete_resources_by_asset_ids": {
+     "printed_params": "asset_ids, options",
+     "args": [
+      "asset_ids"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [
+      "asset_ids",
+      "transformations"
+     ],
+     "overflow_list_param": "transformations",
+     "overflow_list_index": -1,
+     "signature": "(asset_ids, **options)",
+     "root_shortcut": "admin"
+    },
+    "delete_resources_by_prefix": {
+     "printed_params": "prefix, options",
+     "args": [
+      "prefix"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [
+      "transformations"
+     ],
+     "overflow_list_param": "transformations",
+     "overflow_list_index": -1,
+     "signature": "(prefix, **options)",
+     "root_shortcut": "admin"
+    },
+    "delete_resources_by_tag": {
+     "printed_params": "tag, options",
+     "args": [
+      "tag"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [
+      "transformations"
+     ],
+     "overflow_list_param": "transformations",
+     "overflow_list_index": -1,
+     "signature": "(tag, **options)",
+     "root_shortcut": "admin"
+    },
+    "delete_streaming_profile": {
+     "printed_params": "name, options",
+     "args": [
+      "name"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(name, **options)",
+     "root_shortcut": "admin"
+    },
+    "delete_transformation": {
+     "printed_params": "transformation, options",
+     "args": [
+      "transformation"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(transformation, **options)",
+     "root_shortcut": "admin"
+    },
+    "delete_trigger": {
+     "printed_params": "trigger_id, options",
+     "args": [
+      "trigger_id"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(trigger_id, **options)",
+     "root_shortcut": "admin"
+    },
+    "delete_upload_mapping": {
+     "printed_params": "name, options",
+     "args": [
+      "name"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(name, **options)",
+     "root_shortcut": "admin"
+    },
+    "delete_upload_preset": {
+     "printed_params": "name, options",
+     "args": [
+      "name"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(name, **options)",
+     "root_shortcut": "admin"
+    },
+    "get_streaming_profile": {
+     "printed_params": "name, options",
+     "args": [
+      "name"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(name, **options)",
+     "root_shortcut": "admin"
+    },
+    "list_metadata_fields": {
+     "printed_params": "options",
+     "args": [],
+     "required": 0,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(**options)",
+     "root_shortcut": "admin"
+    },
+    "list_metadata_rules": {
+     "printed_params": "options",
+     "args": [],
+     "required": 0,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(**options)",
+     "root_shortcut": "admin"
+    },
+    "list_streaming_profiles": {
+     "printed_params": "options",
+     "args": [],
+     "required": 0,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(**options)",
+     "root_shortcut": "admin"
+    },
+    "metadata_field_by_field_id": {
+     "printed_params": "field_external_id, options",
+     "args": [
+      "field_external_id"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(field_external_id, **options)",
+     "root_shortcut": "admin"
+    },
+    "notifications": {
+     "printed_params": "channel, batch_id, max_messages, wait_seconds, visibility_timeout, options",
+     "args": [
+      "channel",
+      "batch_id",
+      "max_messages",
+      "wait_seconds",
+      "visibility_timeout"
+     ],
+     "required": 0,
+     "defaults": {
+      "channel": null,
+      "batch_id": null,
+      "max_messages": null,
+      "wait_seconds": null,
+      "visibility_timeout": null
+     },
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(channel=None, batch_id=None, max_messages=None, wait_seconds=None, visibility_timeout=None, **options)",
+     "root_shortcut": "admin"
+    },
+    "ping": {
+     "printed_params": "options",
+     "args": [],
+     "required": 0,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(**options)",
+     "root_shortcut": "admin"
+    },
+    "publish_by_ids": {
+     "printed_params": "public_ids, options",
+     "args": [
+      "public_ids"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [
+      "public_ids"
+     ],
+     "overflow_list_param": "public_ids",
+     "overflow_list_index": 0,
+     "signature": "(public_ids, **options)",
+     "root_shortcut": "admin"
+    },
+    "publish_by_prefix": {
+     "printed_params": "prefix, options",
+     "args": [
+      "prefix"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(prefix, **options)",
+     "root_shortcut": "admin"
+    },
+    "publish_by_tag": {
+     "printed_params": "tag, options",
+     "args": [
+      "tag"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(tag, **options)",
+     "root_shortcut": "admin"
+    },
+    "rename_folder": {
+     "printed_params": "from_path, to_path, options",
+     "args": [
+      "from_path",
+      "to_path"
+     ],
+     "required": 2,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(from_path, to_path, **options)",
+     "root_shortcut": "admin"
+    },
+    "reorder_metadata_field_datasource": {
+     "printed_params": "field_external_id, order_by, direction, options",
+     "args": [
+      "field_external_id",
+      "order_by",
+      "direction"
+     ],
+     "required": 2,
+     "defaults": {
+      "direction": null
+     },
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(field_external_id, order_by, direction=None, **options)",
+     "root_shortcut": "admin"
+    },
+    "reorder_metadata_fields": {
+     "printed_params": "order_by, direction, options",
+     "args": [
+      "order_by",
+      "direction"
+     ],
+     "required": 1,
+     "defaults": {
+      "direction": null
+     },
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(order_by, direction=None, **options)",
+     "root_shortcut": "admin"
+    },
+    "resource": {
+     "printed_params": "public_id, options",
+     "args": [
+      "public_id"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(public_id, **options)",
+     "root_shortcut": "admin"
+    },
+    "resource_by_asset_id": {
+     "printed_params": "asset_id, options",
+     "args": [
+      "asset_id"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(asset_id, **options)",
+     "root_shortcut": "admin"
+    },
+    "resource_types": {
+     "printed_params": "options",
+     "args": [],
+     "required": 0,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(**options)",
+     "root_shortcut": "admin"
+    },
+    "resources": {
+     "printed_params": "options",
+     "args": [],
+     "required": 0,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(**options)",
+     "root_shortcut": "admin"
+    },
+    "resources_by_asset_folder": {
+     "printed_params": "asset_folder, options",
+     "args": [
+      "asset_folder"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(asset_folder, **options)",
+     "root_shortcut": "admin"
+    },
+    "resources_by_asset_ids": {
+     "printed_params": "asset_ids, options",
+     "args": [
+      "asset_ids"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [
+      "asset_ids"
+     ],
+     "overflow_list_param": "asset_ids",
+     "overflow_list_index": 0,
+     "signature": "(asset_ids, **options)",
+     "root_shortcut": "admin"
+    },
+    "resources_by_context": {
+     "printed_params": "key, value, options",
+     "args": [
+      "key",
+      "value"
+     ],
+     "required": 1,
+     "defaults": {
+      "value": null
+     },
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(key, value=None, **options)",
+     "root_shortcut": "admin"
+    },
+    "resources_by_ids": {
+     "printed_params": "public_ids, options",
+     "args": [
+      "public_ids"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [
+      "public_ids"
+     ],
+     "overflow_list_param": "public_ids",
+     "overflow_list_index": 0,
+     "signature": "(public_ids, **options)",
+     "root_shortcut": "admin"
+    },
+    "resources_by_moderation": {
+     "printed_params": "kind, status, options",
+     "args": [
+      "kind",
+      "status"
+     ],
+     "required": 2,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(kind, status, **options)",
+     "root_shortcut": "admin"
+    },
+    "resources_by_tag": {
+     "printed_params": "tag, options",
+     "args": [
+      "tag"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(tag, **options)",
+     "root_shortcut": "admin"
+    },
+    "restore": {
+     "printed_params": "public_ids, options",
+     "args": [
+      "public_ids"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [
+      "public_ids",
+      "versions"
+     ],
+     "overflow_list_param": "versions",
+     "overflow_list_index": -1,
+     "signature": "(public_ids, **options)",
+     "root_shortcut": "admin"
+    },
+    "restore_by_asset_ids": {
+     "printed_params": "asset_ids, options",
+     "args": [
+      "asset_ids"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [
+      "asset_ids",
+      "versions"
+     ],
+     "overflow_list_param": "versions",
+     "overflow_list_index": -1,
+     "signature": "(asset_ids, **options)",
+     "root_shortcut": "admin"
+    },
+    "restore_metadata_field_datasource": {
+     "printed_params": "field_external_id, entries_external_ids, options",
+     "args": [
+      "field_external_id",
+      "entries_external_ids"
+     ],
+     "required": 2,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [
+      "entries_external_ids"
+     ],
+     "overflow_list_param": "entries_external_ids",
+     "overflow_list_index": 1,
+     "signature": "(field_external_id, entries_external_ids, **options)",
+     "root_shortcut": "admin"
+    },
+    "root_folders": {
+     "printed_params": "options",
+     "args": [],
+     "required": 0,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(**options)",
+     "root_shortcut": "admin"
+    },
+    "subfolders": {
+     "printed_params": "of_folder_path, options",
+     "args": [
+      "of_folder_path"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(of_folder_path, **options)",
+     "root_shortcut": "admin"
+    },
+    "tags": {
+     "printed_params": "options",
+     "args": [],
+     "required": 0,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(**options)",
+     "root_shortcut": "admin"
+    },
+    "test_trigger": {
+     "printed_params": "trigger_id, sample_data, options",
+     "args": [
+      "trigger_id",
+      "sample_data"
+     ],
+     "required": 1,
+     "defaults": {
+      "sample_data": null
+     },
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(trigger_id, sample_data=None, **options)",
+     "root_shortcut": "admin"
+    },
+    "transformation": {
+     "printed_params": "transformation, options",
+     "args": [
+      "transformation"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(transformation, **options)",
+     "root_shortcut": "admin"
+    },
+    "transformations": {
+     "printed_params": "options",
+     "args": [],
+     "required": 0,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(**options)",
+     "root_shortcut": "admin"
+    },
+    "triggers": {
+     "printed_params": "options",
+     "args": [],
+     "required": 0,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(**options)",
+     "root_shortcut": "admin"
+    },
+    "update": {
+     "printed_params": "public_id, options",
+     "args": [
+      "public_id"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(public_id, **options)",
+     "root_shortcut": "admin"
+    },
+    "update_metadata_field": {
+     "printed_params": "field_external_id, field, options",
+     "args": [
+      "field_external_id",
+      "field"
+     ],
+     "required": 2,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(field_external_id, field, **options)",
+     "root_shortcut": "admin"
+    },
+    "update_metadata_field_datasource": {
+     "printed_params": "field_external_id, entries_external_id, options",
+     "args": [
+      "field_external_id",
+      "entries_external_id"
+     ],
+     "required": 2,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [
+      "entries_external_id"
+     ],
+     "overflow_list_param": "entries_external_id",
+     "overflow_list_index": 1,
+     "signature": "(field_external_id, entries_external_id, **options)",
+     "root_shortcut": "admin"
+    },
+    "update_metadata_rule": {
+     "printed_params": "rule_external_id, rule, options",
+     "args": [
+      "rule_external_id",
+      "rule"
+     ],
+     "required": 2,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(rule_external_id, rule, **options)",
+     "root_shortcut": "admin"
+    },
+    "update_streaming_profile": {
+     "printed_params": "name, options",
+     "args": [
+      "name"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [
+      "representations"
+     ],
+     "overflow_list_param": "representations",
+     "overflow_list_index": -1,
+     "signature": "(name, **options)",
+     "root_shortcut": "admin"
+    },
+    "update_transformation": {
+     "printed_params": "transformation, options",
+     "args": [
+      "transformation"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(transformation, **options)",
+     "root_shortcut": "admin"
+    },
+    "update_trigger": {
+     "printed_params": "trigger_id, new_uri, options",
+     "args": [
+      "trigger_id",
+      "new_uri"
+     ],
+     "required": 2,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(trigger_id, new_uri, **options)",
+     "root_shortcut": "admin"
+    },
+    "update_upload_mapping": {
+     "printed_params": "name, options",
+     "args": [
+      "name"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(name, **options)",
+     "root_shortcut": "admin"
+    },
+    "update_upload_preset": {
+     "printed_params": "name, options",
+     "args": [
+      "name"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(name, **options)",
+     "root_shortcut": "admin"
+    },
+    "upload_mapping": {
+     "printed_params": "name, options",
+     "args": [
+      "name"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(name, **options)",
+     "root_shortcut": "admin"
+    },
+    "upload_mappings": {
+     "printed_params": "options",
+     "args": [],
+     "required": 0,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(**options)",
+     "root_shortcut": "admin"
+    },
+    "upload_preset": {
+     "printed_params": "name, options",
+     "args": [
+      "name"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(name, **options)",
+     "root_shortcut": "admin"
+    },
+    "upload_presets": {
+     "printed_params": "options",
+     "args": [],
+     "required": 0,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(**options)",
+     "root_shortcut": "admin"
+    },
+    "usage": {
+     "printed_params": "options",
+     "args": [],
+     "required": 0,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(**options)",
+     "root_shortcut": "admin"
+    },
+    "visual_search": {
+     "printed_params": "image_url, image_asset_id, text, image_file, options",
+     "args": [
+      "image_url",
+      "image_asset_id",
+      "text",
+      "image_file"
+     ],
+     "required": 0,
+     "defaults": {
+      "image_url": null,
+      "image_asset_id": null,
+      "text": null,
+      "image_file": null
+     },
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(image_url=None, image_asset_id=None, text=None, image_file=None, **options)",
+     "root_shortcut": "admin"
+    }
+   }
+  },
+  "uploader": {
+   "listed": [
+    "add_context",
+    "add_tag",
+    "create_archive",
+    "create_slideshow",
+    "create_zip",
+    "destroy",
+    "download_generated_sprite",
+    "download_multi",
+    "explicit",
+    "explode",
+    "generate_sprite",
+    "multi",
+    "remove_all_context",
+    "remove_all_tags",
+    "remove_tag",
+    "rename",
+    "replace_tag",
+    "text",
+    "unsigned_upload",
+    "update_metadata",
+    "upload",
+    "upload_large"
+   ],
+   "methods": {
+    "add_context": {
+     "printed_params": "context, public_ids, options",
+     "args": [
+      "context",
+      "public_ids"
+     ],
+     "required": 2,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [
+      "public_ids"
+     ],
+     "overflow_list_param": "public_ids",
+     "overflow_list_index": 1,
+     "signature": "(context, public_ids, **options)",
+     "root_shortcut": "uploader"
+    },
+    "add_tag": {
+     "printed_params": "tag, public_ids, options",
+     "args": [
+      "tag",
+      "public_ids"
+     ],
+     "required": 1,
+     "defaults": {
+      "public_ids": null
+     },
+     "varkw": true,
+     "list_params": [
+      "public_ids"
+     ],
+     "overflow_list_param": "public_ids",
+     "overflow_list_index": 1,
+     "signature": "(tag, public_ids=None, **options)",
+     "root_shortcut": "uploader"
+    },
+    "create_archive": {
+     "printed_params": "options",
+     "args": [],
+     "required": 0,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(**options)",
+     "root_shortcut": "uploader"
+    },
+    "create_slideshow": {
+     "printed_params": "options",
+     "args": [],
+     "required": 0,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [
+      "transformation",
+      "manifest_transformation",
+      "tags"
+     ],
+     "overflow_list_param": "tags",
+     "overflow_list_index": -1,
+     "signature": "(**options)",
+     "root_shortcut": "uploader"
+    },
+    "create_zip": {
+     "printed_params": "options",
+     "args": [],
+     "required": 0,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(**options)",
+     "root_shortcut": "uploader"
+    },
+    "destroy": {
+     "printed_params": "public_id, options",
+     "args": [
+      "public_id"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(public_id, **options)",
+     "root_shortcut": "uploader"
+    },
+    "download_generated_sprite": {
+     "printed_params": "tag, urls, options",
+     "args": [
+      "tag",
+      "urls"
+     ],
+     "required": 0,
+     "defaults": {
+      "tag": null,
+      "urls": null
+     },
+     "varkw": true,
+     "list_params": [
+      "urls"
+     ],
+     "overflow_list_param": "urls",
+     "overflow_list_index": 1,
+     "signature": "(tag=None, urls=None, **options)",
+     "root_shortcut": "uploader"
+    },
+    "download_multi": {
+     "printed_params": "tag, urls, options",
+     "args": [
+      "tag",
+      "urls"
+     ],
+     "required": 0,
+     "defaults": {
+      "tag": null,
+      "urls": null
+     },
+     "varkw": true,
+     "list_params": [
+      "urls"
+     ],
+     "overflow_list_param": "urls",
+     "overflow_list_index": 1,
+     "signature": "(tag=None, urls=None, **options)",
+     "root_shortcut": "uploader"
+    },
+    "explicit": {
+     "printed_params": "public_id, options",
+     "args": [
+      "public_id"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(public_id, **options)",
+     "root_shortcut": "uploader"
+    },
+    "explode": {
+     "printed_params": "public_id, options",
+     "args": [
+      "public_id"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(public_id, **options)",
+     "root_shortcut": "uploader"
+    },
+    "generate_sprite": {
+     "printed_params": "tag, urls, options",
+     "args": [
+      "tag",
+      "urls"
+     ],
+     "required": 0,
+     "defaults": {
+      "tag": null,
+      "urls": null
+     },
+     "varkw": true,
+     "list_params": [
+      "urls"
+     ],
+     "overflow_list_param": "urls",
+     "overflow_list_index": 1,
+     "signature": "(tag=None, urls=None, **options)",
+     "root_shortcut": "uploader"
+    },
+    "multi": {
+     "printed_params": "tag, urls, options",
+     "args": [
+      "tag",
+      "urls"
+     ],
+     "required": 0,
+     "defaults": {
+      "tag": null,
+      "urls": null
+     },
+     "varkw": true,
+     "list_params": [
+      "urls"
+     ],
+     "overflow_list_param": "urls",
+     "overflow_list_index": 1,
+     "signature": "(tag=None, urls=None, **options)",
+     "root_shortcut": "uploader"
+    },
+    "remove_all_context": {
+     "printed_params": "public_ids, options",
+     "args": [
+      "public_ids"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [
+      "public_ids"
+     ],
+     "overflow_list_param": "public_ids",
+     "overflow_list_index": 0,
+     "signature": "(public_ids, **options)",
+     "root_shortcut": "uploader"
+    },
+    "remove_all_tags": {
+     "printed_params": "public_ids, options",
+     "args": [
+      "public_ids"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [
+      "public_ids"
+     ],
+     "overflow_list_param": "public_ids",
+     "overflow_list_index": 0,
+     "signature": "(public_ids, **options)",
+     "root_shortcut": "uploader"
+    },
+    "remove_tag": {
+     "printed_params": "tag, public_ids, options",
+     "args": [
+      "tag",
+      "public_ids"
+     ],
+     "required": 1,
+     "defaults": {
+      "public_ids": null
+     },
+     "varkw": true,
+     "list_params": [
+      "public_ids"
+     ],
+     "overflow_list_param": "public_ids",
+     "overflow_list_index": 1,
+     "signature": "(tag, public_ids=None, **options)",
+     "root_shortcut": "uploader"
+    },
+    "rename": {
+     "printed_params": "from_public_id, to_public_id, options",
+     "args": [
+      "from_public_id",
+      "to_public_id"
+     ],
+     "required": 2,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(from_public_id, to_public_id, **options)",
+     "root_shortcut": "uploader"
+    },
+    "replace_tag": {
+     "printed_params": "tag, public_ids, options",
+     "args": [
+      "tag",
+      "public_ids"
+     ],
+     "required": 1,
+     "defaults": {
+      "public_ids": null
+     },
+     "varkw": true,
+     "list_params": [
+      "public_ids"
+     ],
+     "overflow_list_param": "public_ids",
+     "overflow_list_index": 1,
+     "signature": "(tag, public_ids=None, **options)",
+     "root_shortcut": "uploader"
+    },
+    "text": {
+     "printed_params": "text, options",
+     "args": [
+      "text"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(text, **options)",
+     "root_shortcut": "uploader"
+    },
+    "unsigned_upload": {
+     "printed_params": "file, upload_preset, options",
+     "args": [
+      "file",
+      "upload_preset"
+     ],
+     "required": 2,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(file, upload_preset, **options)",
+     "root_shortcut": "uploader"
+    },
+    "update_metadata": {
+     "printed_params": "metadata, public_ids, options",
+     "args": [
+      "metadata",
+      "public_ids"
+     ],
+     "required": 2,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [
+      "public_ids"
+     ],
+     "overflow_list_param": "public_ids",
+     "overflow_list_index": 1,
+     "signature": "(metadata, public_ids, **options)",
+     "root_shortcut": "uploader"
+    },
+    "upload": {
+     "printed_params": "file, options",
+     "args": [
+      "file"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(file, **options)",
+     "root_shortcut": "uploader"
+    },
+    "upload_large": {
+     "printed_params": "file, options",
+     "args": [
+      "file"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(file, **options)",
+     "root_shortcut": "uploader"
+    }
+   }
+  },
+  "collections": {
+   "listed": [
+    "add_collection_assets",
+    "collection",
+    "collection_assets",
+    "collection_public_page",
+    "collection_public_pages",
+    "collections",
+    "create_collection",
+    "create_collection_public_page",
+    "delete_collection",
+    "delete_collection_public_page",
+    "remove_collection_assets",
+    "update_collection",
+    "update_collection_public_page"
+   ],
+   "methods": {
+    "add_collection_assets": {
+     "printed_params": "collection_id, asset_ids, options",
+     "args": [
+      "collection_id",
+      "asset_ids"
+     ],
+     "required": 2,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [
+      "asset_ids"
+     ],
+     "overflow_list_param": "asset_ids",
+     "overflow_list_index": 1,
+     "signature": "(collection_id, asset_ids, **options)"
+    },
+    "collection": {
+     "printed_params": "collection_id, options",
+     "args": [
+      "collection_id"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(collection_id, **options)"
+    },
+    "collection_assets": {
+     "printed_params": "collection_id, options",
+     "args": [
+      "collection_id"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(collection_id, **options)"
+    },
+    "collection_public_page": {
+     "printed_params": "collection_id, public_page_id, options",
+     "args": [
+      "collection_id",
+      "public_page_id"
+     ],
+     "required": 2,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(collection_id, public_page_id, **options)"
+    },
+    "collection_public_pages": {
+     "printed_params": "collection_id, options",
+     "args": [
+      "collection_id"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(collection_id, **options)"
+    },
+    "collections": {
+     "printed_params": "options",
+     "args": [],
+     "required": 0,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(**options)"
+    },
+    "create_collection": {
+     "printed_params": "name, options",
+     "args": [
+      "name"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(name, **options)"
+    },
+    "create_collection_public_page": {
+     "printed_params": "collection_id, options",
+     "args": [
+      "collection_id"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [
+      "download_transformations"
+     ],
+     "overflow_list_param": "download_transformations",
+     "overflow_list_index": -1,
+     "signature": "(collection_id, **options)"
+    },
+    "delete_collection": {
+     "printed_params": "collection_id, options",
+     "args": [
+      "collection_id"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(collection_id, **options)"
+    },
+    "delete_collection_public_page": {
+     "printed_params": "collection_id, public_page_id, options",
+     "args": [
+      "collection_id",
+      "public_page_id"
+     ],
+     "required": 2,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(collection_id, public_page_id, **options)"
+    },
+    "remove_collection_assets": {
+     "printed_params": "collection_id, asset_ids, options",
+     "args": [
+      "collection_id",
+      "asset_ids"
+     ],
+     "required": 2,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [
+      "asset_ids"
+     ],
+     "overflow_list_param": "asset_ids",
+     "overflow_list_index": 1,
+     "signature": "(collection_id, asset_ids, **options)"
+    },
+    "update_collection": {
+     "printed_params": "collection_id, options",
+     "args": [
+      "collection_id"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(collection_id, **options)"
+    },
+    "update_collection_public_page": {
+     "printed_params": "collection_id, public_page_id, options",
+     "args": [
+      "collection_id",
+      "public_page_id"
+     ],
+     "required": 2,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [
+      "allowed_emails",
+      "allowed_domains"
+     ],
+     "overflow_list_param": "allowed_domains",
+     "overflow_list_index": -1,
+     "signature": "(collection_id, public_page_id, **options)"
+    }
+   }
+  },
+  "provisioning": {
+   "listed": [
+    "access_keys",
+    "add_user_to_group",
+    "create_agent_account",
+    "create_cloud",
+    "create_sub_account",
+    "create_user",
+    "create_user_group",
+    "delete_access_key",
+    "delete_sub_account",
+    "delete_user",
+    "delete_user_group",
+    "generate_access_key",
+    "remove_user_from_group",
+    "sub_account",
+    "sub_accounts",
+    "update_access_key",
+    "update_sub_account",
+    "update_user",
+    "update_user_group",
+    "user",
+    "user_group",
+    "user_group_users",
+    "user_groups",
+    "user_in_user_groups",
+    "users"
+   ],
+   "methods": {
+    "access_keys": {
+     "printed_params": "sub_account_id, page_size, page, sort_by, sort_order, options",
+     "args": [
+      "sub_account_id",
+      "page_size",
+      "page",
+      "sort_by",
+      "sort_order"
+     ],
+     "required": 1,
+     "defaults": {
+      "page_size": null,
+      "page": null,
+      "sort_by": null,
+      "sort_order": null
+     },
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(sub_account_id, page_size=None, page=None, sort_by=None, sort_order=None, **options)"
+    },
+    "add_user_to_group": {
+     "printed_params": "user_group_id, user_id, options",
+     "args": [
+      "user_group_id",
+      "user_id"
+     ],
+     "required": 2,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(user_group_id, user_id, **options)"
+    },
+    "create_agent_account": {
+     "printed_params": "email, agent_framework, agent_llm_model, agent_goal, sdk_framework, options",
+     "args": [
+      "email",
+      "agent_framework",
+      "agent_llm_model",
+      "agent_goal",
+      "sdk_framework"
+     ],
+     "required": 4,
+     "defaults": {
+      "sdk_framework": null
+     },
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(email, agent_framework, agent_llm_model, agent_goal, sdk_framework=None, **options)"
+    },
+    "create_cloud": {
+     "printed_params": "delivery_ips, email, agent_framework, agent_llm_model, agent_goal, sdk_framework, options",
+     "args": [
+      "delivery_ips",
+      "email",
+      "agent_framework",
+      "agent_llm_model",
+      "agent_goal",
+      "sdk_framework"
+     ],
+     "required": 0,
+     "defaults": {
+      "delivery_ips": null,
+      "email": null,
+      "agent_framework": null,
+      "agent_llm_model": null,
+      "agent_goal": null,
+      "sdk_framework": null
+     },
+     "varkw": true,
+     "list_params": [
+      "delivery_ips"
+     ],
+     "overflow_list_param": "delivery_ips",
+     "overflow_list_index": 0,
+     "signature": "(delivery_ips=None, email=None, agent_framework=None, agent_llm_model=None, agent_goal=None, sdk_framework=None, **options)"
+    },
+    "create_sub_account": {
+     "printed_params": "name, cloud_name, custom_attributes, enabled, base_account, options",
+     "args": [
+      "name",
+      "cloud_name",
+      "custom_attributes",
+      "enabled",
+      "base_account"
+     ],
+     "required": 1,
+     "defaults": {
+      "cloud_name": null,
+      "custom_attributes": null,
+      "enabled": null,
+      "base_account": null
+     },
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(name, cloud_name=None, custom_attributes=None, enabled=None, base_account=None, **options)"
+    },
+    "create_user": {
+     "printed_params": "name, email, role, sub_account_ids, options",
+     "args": [
+      "name",
+      "email",
+      "role",
+      "sub_account_ids"
+     ],
+     "required": 3,
+     "defaults": {
+      "sub_account_ids": null
+     },
+     "varkw": true,
+     "list_params": [
+      "sub_account_ids"
+     ],
+     "overflow_list_param": "sub_account_ids",
+     "overflow_list_index": 3,
+     "signature": "(name, email, role, sub_account_ids=None, **options)"
+    },
+    "create_user_group": {
+     "printed_params": "name, options",
+     "args": [
+      "name"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(name, **options)"
+    },
+    "delete_access_key": {
+     "printed_params": "sub_account_id, api_key, name, options",
+     "args": [
+      "sub_account_id",
+      "api_key",
+      "name"
+     ],
+     "required": 1,
+     "defaults": {
+      "api_key": null,
+      "name": null
+     },
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(sub_account_id, api_key=None, name=None, **options)"
+    },
+    "delete_sub_account": {
+     "printed_params": "sub_account_id, options",
+     "args": [
+      "sub_account_id"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(sub_account_id, **options)"
+    },
+    "delete_user": {
+     "printed_params": "user_id, options",
+     "args": [
+      "user_id"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(user_id, **options)"
+    },
+    "delete_user_group": {
+     "printed_params": "user_group_id, options",
+     "args": [
+      "user_group_id"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(user_group_id, **options)"
+    },
+    "generate_access_key": {
+     "printed_params": "sub_account_id, name, enabled, options",
+     "args": [
+      "sub_account_id",
+      "name",
+      "enabled"
+     ],
+     "required": 1,
+     "defaults": {
+      "name": null,
+      "enabled": null
+     },
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(sub_account_id, name=None, enabled=None, **options)"
+    },
+    "remove_user_from_group": {
+     "printed_params": "user_group_id, user_id, options",
+     "args": [
+      "user_group_id",
+      "user_id"
+     ],
+     "required": 2,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(user_group_id, user_id, **options)"
+    },
+    "sub_account": {
+     "printed_params": "sub_account_id, options",
+     "args": [
+      "sub_account_id"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(sub_account_id, **options)"
+    },
+    "sub_accounts": {
+     "printed_params": "enabled, ids, prefix, options",
+     "args": [
+      "enabled",
+      "ids",
+      "prefix"
+     ],
+     "required": 0,
+     "defaults": {
+      "enabled": null,
+      "ids": null,
+      "prefix": null
+     },
+     "varkw": true,
+     "list_params": [
+      "ids"
+     ],
+     "overflow_list_param": "ids",
+     "overflow_list_index": 1,
+     "signature": "(enabled=None, ids=None, prefix=None, **options)"
+    },
+    "update_access_key": {
+     "printed_params": "sub_account_id, api_key, name, enabled, dedicated_for, options",
+     "args": [
+      "sub_account_id",
+      "api_key",
+      "name",
+      "enabled",
+      "dedicated_for"
+     ],
+     "required": 2,
+     "defaults": {
+      "name": null,
+      "enabled": null,
+      "dedicated_for": null
+     },
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(sub_account_id, api_key, name=None, enabled=None, dedicated_for=None, **options)"
+    },
+    "update_sub_account": {
+     "printed_params": "sub_account_id, name, cloud_name, custom_attributes, enabled, options",
+     "args": [
+      "sub_account_id",
+      "name",
+      "cloud_name",
+      "custom_attributes",
+      "enabled"
+     ],
+     "required": 1,
+     "defaults": {
+      "name": null,
+      "cloud_name": null,
+      "custom_attributes": null,
+      "enabled": null
+     },
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(sub_account_id, name=None, cloud_name=None, custom_attributes=None, enabled=None, **options)"
+    },
+    "update_user": {
+     "printed_params": "user_id, name, email, role, sub_account_ids, options",
+     "args": [
+      "user_id",
+      "name",
+      "email",
+      "role",
+      "sub_account_ids"
+     ],
+     "required": 1,
+     "defaults": {
+      "name": null,
+      "email": null,
+      "role": null,
+      "sub_account_ids": null
+     },
+     "varkw": true,
+     "list_params": [
+      "sub_account_ids"
+     ],
+     "overflow_list_param": "sub_account_ids",
+     "overflow_list_index": 4,
+     "signature": "(user_id, name=None, email=None, role=None, sub_account_ids=None, **options)"
+    },
+    "update_user_group": {
+     "printed_params": "user_group_id, name, options",
+     "args": [
+      "user_group_id",
+      "name"
+     ],
+     "required": 2,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(user_group_id, name, **options)"
+    },
+    "user": {
+     "printed_params": "user_id, options",
+     "args": [
+      "user_id"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(user_id, **options)"
+    },
+    "user_group": {
+     "printed_params": "user_group_id, options",
+     "args": [
+      "user_group_id"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(user_group_id, **options)"
+    },
+    "user_group_users": {
+     "printed_params": "user_group_id, options",
+     "args": [
+      "user_group_id"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(user_group_id, **options)"
+    },
+    "user_groups": {
+     "printed_params": "options",
+     "args": [],
+     "required": 0,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(**options)"
+    },
+    "user_in_user_groups": {
+     "printed_params": "user_id, options",
+     "args": [
+      "user_id"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(user_id, **options)"
+    },
+    "users": {
+     "printed_params": "user_ids, sub_account_id, status, prefix, last_login, from_date, to_date, options",
+     "args": [
+      "user_ids",
+      "sub_account_id",
+      "status",
+      "prefix",
+      "last_login",
+      "from_date",
+      "to_date"
+     ],
+     "required": 0,
+     "defaults": {
+      "user_ids": null,
+      "sub_account_id": null,
+      "status": null,
+      "prefix": null,
+      "last_login": null,
+      "from_date": null,
+      "to_date": null
+     },
+     "varkw": true,
+     "list_params": [
+      "user_ids"
+     ],
+     "overflow_list_param": "user_ids",
+     "overflow_list_index": 0,
+     "signature": "(user_ids=None, sub_account_id=None, status=None, prefix=None, last_login=None, from_date=None, to_date=None, **options)"
+    }
+   }
+  },
+  "utils": {
+   "listed": [
+    "api_sign_request",
+    "cloudinary_url",
+    "download_archive_url",
+    "download_backedup_asset",
+    "download_folder",
+    "download_zip_url",
+    "private_download_url",
+    "verify_api_response_signature",
+    "verify_notification_signature"
+   ],
+   "methods": {
+    "api_sign_request": {
+     "printed_params": "params_to_sign, api_secret, algorithm, signature_version",
+     "args": [
+      "params_to_sign",
+      "api_secret",
+      "algorithm",
+      "signature_version"
+     ],
+     "required": 2,
+     "defaults": {
+      "algorithm": "sha1",
+      "signature_version": 2
+     },
+     "varkw": false,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(params_to_sign, api_secret, algorithm='sha1', signature_version=2)"
+    },
+    "cloudinary_url": {
+     "printed_params": "source, options",
+     "args": [
+      "source"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(source, **options)"
+    },
+    "download_archive_url": {
+     "printed_params": "options",
+     "args": [],
+     "required": 0,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(**options)"
+    },
+    "download_backedup_asset": {
+     "printed_params": "asset_id, version_id, options",
+     "args": [
+      "asset_id",
+      "version_id"
+     ],
+     "required": 2,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(asset_id, version_id, **options)"
+    },
+    "download_folder": {
+     "printed_params": "folder_path, options",
+     "args": [
+      "folder_path"
+     ],
+     "required": 1,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(folder_path, **options)"
+    },
+    "download_zip_url": {
+     "printed_params": "options",
+     "args": [],
+     "required": 0,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(**options)"
+    },
+    "private_download_url": {
+     "printed_params": "public_id, format, options",
+     "args": [
+      "public_id",
+      "format"
+     ],
+     "required": 2,
+     "defaults": {},
+     "varkw": true,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(public_id, format, **options)"
+    },
+    "verify_api_response_signature": {
+     "printed_params": "public_id, version, signature, algorithm",
+     "args": [
+      "public_id",
+      "version",
+      "signature",
+      "algorithm"
+     ],
+     "required": 3,
+     "defaults": {
+      "algorithm": null
+     },
+     "varkw": false,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(public_id, version, signature, algorithm=None)"
+    },
+    "verify_notification_signature": {
+     "printed_params": "body, timestamp, signature, valid_for, algorithm",
+     "args": [
+      "body",
+      "timestamp",
+      "signature",
+      "valid_for",
+      "algorithm"
+     ],
+     "required": 3,
+     "defaults": {
+      "valid_for": 7200,
+      "algorithm": null
+     },
+     "varkw": false,
+     "list_params": [],
+     "overflow_list_param": null,
+     "overflow_list_index": null,
+     "signature": "(body, timestamp, signature, valid_for=7200, algorithm=None)"
+    }
+   }
+  }
+ }
+}

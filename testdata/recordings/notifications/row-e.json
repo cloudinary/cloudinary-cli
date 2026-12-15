@@ -1,0 +1,68 @@
+{
+ "row": "e",
+ "operation": "generateArchive",
+ "shows": "generate_archive with async=true: status processing; one generate_archive notification",
+ "request": {
+  "path": "/image/generate_archive",
+  "params": {
+   "public_ids": [
+    "cld-cli-test/rec01-a",
+    "cld-cli-test/rec01-c"
+   ],
+   "async": "true",
+   "notification_url": "poll://*",
+   "target_public_id": "cld-cli-test/rec01-e-archive",
+   "mode": "create",
+   "batch_id": "cld-rec01-e_archive"
+  }
+ },
+ "response": {
+  "status": "processing",
+  "batch_id": "cld-rec01-e_archive"
+ },
+ "reads": [
+  {
+   "messages": [
+    {
+     "receipt_handle": "handle-e-1",
+     "batch_id": "cld-rec01-e_archive",
+     "timestamp": "1796299073",
+     "signature": "<signature>",
+     "signed_payload": "eyJhc3NldF9mb2xkZXIiOiIiLCJhc3NldF9pZCI6ImEzMWM5NjM3ZDIxYTliYzY1OGQ1NGZhY2I4MDdkNmEzIiwiYmF0Y2hfaWQiOiJjbGQtcmVjMDEtZV9hcmNoaXZlIiwiYnl0ZXMiOjQ2MSwiY3JlYXRlZF9hdCI6IjIwMjYtMTItMDNUMTE6NTc6NTNaIiwiZGlzcGxheV9uYW1lIjoicmVjMDEtZS1hcmNoaXZlLnppcCIsImV0YWciOiI5MDhjMDQ2MTVlZjIzY2Q4MmU1ZDk1MzQ0NGE1MWIyNiIsImZpbGVfY291bnQiOjIsIm5vdGlmaWNhdGlvbl9jb250ZXh0Ijp7InRyaWdnZXJlZF9hdCI6IjIwMjYtMTItMDNUMTE6NTc6NTIuNzMzMjA0WiIsInRyaWdnZXJlZF9ieSI6eyJhdXRoX2lkIjoiMTIzNDU2Nzg5MDEyMzQ1IiwiYXV0aF90eXBlIjoiYXBpX2tleSIsImlkIjoiMTIzNDU2Nzg5MDEyMzQ1Iiwic291cmNlIjoiYXBpIn19LCJub3RpZmljYXRpb25fdHlwZSI6ImdlbmVyYXRlX2FyY2hpdmUiLCJwbGFjZWhvbGRlciI6ZmFsc2UsInB1YmxpY19pZCI6ImNsZC1jbGktdGVzdC9yZWMwMS1lLWFyY2hpdmUuemlwIiwicmVzb3VyY2VfY291bnQiOjIsInJlc291cmNlX3R5cGUiOiJyYXciLCJzZWN1cmVfdXJsIjoiaHR0cHM6Ly9yZXMuY2xvdWRpbmFyeS5jb20vZGVtby9yYXcvdXBsb2FkL3YxNzk2Mjk5MDczL2NsZC1jbGktdGVzdC9yZWMwMS1lLWFyY2hpdmUuemlwIiwic2lnbmF0dXJlIjoiPGFzc2V0IHNpZ25hdHVyZT4iLCJzaWduYXR1cmVfa2V5IjoiOTg3NjU0MzIxMDk4NzY1IiwidGFncyI6W10sInR5cGUiOiJ1cGxvYWQiLCJ1cmwiOiJodHRwOi8vcmVzLmNsb3VkaW5hcnkuY29tL2RlbW8vcmF3L3VwbG9hZC92MTc5NjI5OTA3My9jbGQtY2xpLXRlc3QvcmVjMDEtZS1hcmNoaXZlLnppcCIsInZlcnNpb24iOjE3OTYyOTkwNzMsInZlcnNpb25faWQiOiI2YWUyNzRkMTA4NGE5OWMwZGUwNTVmZTQ2Yjc1MDBjMyJ9",
+     "payload": {
+      "asset_folder": "",
+      "asset_id": "a31c9637d21a9bc658d54facb807d6a3",
+      "batch_id": "cld-rec01-e_archive",
+      "bytes": 461,
+      "created_at": "2026-12-03T11:57:53Z",
+      "display_name": "rec01-e-archive.zip",
+      "etag": "908c04615ef23cd82e5d953444a51b26",
+      "file_count": 2,
+      "notification_context": {
+       "triggered_at": "2026-12-03T11:57:52.733204Z",
+       "triggered_by": {
+        "auth_id": "123456789012345",
+        "auth_type": "api_key",
+        "id": "123456789012345",
+        "source": "api"
+       }
+      },
+      "notification_type": "generate_archive",
+      "placeholder": false,
+      "public_id": "cld-cli-test/rec01-e-archive.zip",
+      "resource_count": 2,
+      "resource_type": "raw",
+      "secure_url": "https://res.cloudinary.com/demo/raw/upload/v1796299073/cld-cli-test/rec01-e-archive.zip",
+      "signature": "<asset signature>",
+      "signature_key": "987654321098765",
+      "tags": [],
+      "type": "upload",
+      "url": "http://res.cloudinary.com/demo/raw/upload/v1796299073/cld-cli-test/rec01-e-archive.zip",
+      "version": 1796299073,
+      "version_id": "6ae274d1084a99c0de055fe46b7500c3"
+     }
+    }
+   ]
+  }
+ ]
+}

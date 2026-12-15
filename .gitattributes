@@ -1,0 +1,5 @@
+# Every file is checked out byte for byte as committed, on every system: no line-ending
+# conversion, whatever core.autocrlf says (Git for Windows, and GitHub's Windows runners, turn it
+# on). The tests compare golden files under testdata/ byte for byte, and the release scripts
+# and workflows are run as written.
+* -text

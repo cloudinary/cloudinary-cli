@@ -1,0 +1,4 @@
+Tagged 3 assets.
+[1;38;2;217;130;43mWarning:[0m[38;2;217;130;43m 2 assets were already tagged.[0m
+[2mTip: Add -q to print only the IDs.[0m
+[2mNext: cld ls --tag sale[0m

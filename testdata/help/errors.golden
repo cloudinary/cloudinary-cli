@@ -1,0 +1,11 @@
+Usage:
+  cld errors [flags]
+
+List the error codes, their exit codes and how to fix them.
+
+Examples:
+  cld errors
+  cld errors --json
+  cld errors -q
+
+Run `cld --help` to see the global flags.

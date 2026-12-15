@@ -1,0 +1,23 @@
+Usage:
+  cld utils <method> [args]... [key=value]... [old options] [flags]
+
+Build a signed URL or signature with an SDK utility, in the old CLI's grammar.
+
+The words after the method are its arguments, then key=value parameters, as in the old
+CLI 1.18.0. Values: true and false are booleans, then JSON, else a string.
+
+Old options (anywhere after utils; after -- every word goes to the method):
+  -o KEY VALUE  A parameter kept as a string; repeat a key for a list
+  -O KEY VALUE  A parameter typed as above
+  -ls           List the methods (also with no method)
+
+Sends nothing: prints the URL, signature or verification the SDK method returned. Signing
+uses the configuration's API secret (a sign-in has none). A failed verification is
+AUTH_INVALID. -ls lists the methods.
+
+Examples:
+  cld utils -ls
+  cld utils cloudinary_url sample width=100 crop=fill
+  cld utils private_download_url sample jpg attachment=true
+
+Run `cld --help` to see the global flags.

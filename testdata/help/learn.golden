@@ -1,0 +1,11 @@
+Usage:
+  cld learn [flags]
+
+Print a guide for agents: rules, commands, workflows, errors, transformations.
+
+Examples:
+  cld learn
+  cld learn --json
+  cld learn --jq .workflows
+
+Run `cld --help` to see the global flags.

@@ -1,0 +1,173 @@
+# Release builds for cld. Run through the Makefile, which pins goreleaser:
+#   make release-check      checks this file
+#   make release-snapshot   builds every archive into dist/ and publishes nothing
+#   make release-dry-run    the snapshot, plus the cask, wheels and npm packages; publishes nothing
+# A release proper (not a snapshot) runs from a clean checkout of a v* tag.
+# cmd/cld/release_test.go reads this file with a small YAML-subset reader: keep to plain
+# "key: value" lines, "- item" lists and one-line [a, b] lists.
+#
+# The release workflow's signing step reads this file with the signing secrets in its
+# environment, so it holds no hook but `before` (skipped there), no build tool or command, no
+# other signer, and reads MACOS_* only in `notarize` (and whether one is set, in the cask's
+# skip_upload). TestReleaseConfig pins every key and value of this file (wantGoreleaser): any
+# change to it fails until the test is changed with it, which is the review of the signing job.
+#
+# Everything that needs a secret is switched on by an environment variable and does nothing
+# when it is absent: signing and notarisation (MACOS_*); publishing (the GitHub release and the
+# cask upload) needs CLD_GORELEASER_PUBLISH=1 as well as its token, and never runs with
+# --skip=publish. The release workflow publishes with gh instead. The repository names default
+# to packaging/release.env's values; CLD_RELEASE_REPO and CLD_HOMEBREW_TAP override them, and
+# TestReleaseParameters checks the defaults here match that file.
+version: 2
+
+project_name: cld
+
+# The release repository, named once here (packaging/release.env's CLD_RELEASE_REPO, unless the
+# environment sets it) and read below as .Env.CLD_RELEASE_REPO by the release and the cask.
+env:
+  - 'CLD_RELEASE_REPO={{ envOrDefault "CLD_RELEASE_REPO" "cloudinary/cloudinary-cli" }}'
+
+# Three hooks, in order. The first two run only for a release proper, not for a snapshot:
+# 1. The release guard (internal/releaseguard): fails when the tag is not the
+#    commit checked out or not the version built, when the tree is not clean, when the commit
+#    is not on the release branch (CLD_DEFAULT_BRANCH; by default origin/ and packaging/
+#    release.env's CLD_RELEASE_BRANCH), or when
+#    whatsnew.txt has not changed since the previous release (CLD_ALLOW_STALE_WHATSNEW=1), or
+#    while a tracked file still carries an owner-decision marker or placeholder.
+# 2. The SBOM tool, syft, built at its pinned version into bin/tools/ (see sboms below), with
+#    GOTOOLCHAIN set to the exact toolchain in use, so syft's go.mod cannot make go fetch and
+#    run another one.
+# 3. The four completion scripts every archive carries (completions/, git-ignored) are generated
+#    by the binary itself: a binary for this machine is built into a temporary
+#    directory, since the release builds cannot all run here, and scripts/gen-completions.sh
+#    writes them. The temporary directory is removed whether the build and the script succeed
+#    or fail.
+before:
+  hooks:
+    - sh -c 'test "{{ .IsSnapshot }}" = true || CGO_ENABLED=0 go run -tags=godbus_no_tcp ./internal/releaseguard --tag "{{ .Tag }}" --version "{{ .Version }}" --default-branch "{{ envOrDefault "CLD_DEFAULT_BRANCH" "origin/v2" }}"'
+    - sh -c 'test "{{ .IsSnapshot }}" = true || CGO_ENABLED=0 GOTOOLCHAIN="$(go env GOVERSION)" GOBIN="$PWD/bin/tools/syft-v1.57.2" go install github.com/anchore/syft/cmd/syft@v1.57.2'
+    - sh -c 'rm -rf completions && d=$(mktemp -d) || exit 1; CGO_ENABLED=0 go build -tags=godbus_no_tcp -o "$d/cld" ./cmd/cld && sh scripts/gen-completions.sh "$d/cld" completions; s=$?; rm -rf "$d"; exit $s'
+
+builds:
+  - id: cld
+    main: ./cmd/cld
+    binary: cld
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    # godbus_no_tcp: the D-Bus TCP transports are left out of the binary, as in every Makefile
+    # target.
+    flags:
+      - -trimpath
+      - -tags=godbus_no_tcp
+    # The same three stamps as the Makefile's build target. Not stripped (-s -w): not decided.
+    ldflags:
+      - -X github.com/cloudinary/cloudinary-cli/v2/internal/version.Version={{ .Version }}
+      - -X github.com/cloudinary/cloudinary-cli/v2/internal/version.Commit={{ .ShortCommit }}
+      - -X github.com/cloudinary/cloudinary-cli/v2/internal/version.Date={{ .CommitDate }}
+    # Reproducible: file times come from the commit, not the clock.
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+# Signs the macOS binaries with a Developer ID Application certificate and notarises them with
+# an App Store Connect API key, from Linux (goreleaser's built-in quill). On only when the
+# certificate and its password are set; it signs without notarising when the three
+# MACOS_NOTARY_* variables are absent. Signing happens before the archives are made, so the
+# archives and checksums carry the signed binaries. A signed binary is not byte for byte
+# reproducible (the signature has a timestamp); the unsigned build is.
+notarize:
+  macos:
+    - enabled: '{{ and (isEnvSet "MACOS_SIGN_P12") (isEnvSet "MACOS_SIGN_PASSWORD") }}'
+      ids: [cld]
+      sign:
+        certificate: "{{ .Env.MACOS_SIGN_P12 }}"
+        password: "{{ .Env.MACOS_SIGN_PASSWORD }}"
+      notarize:
+        issuer_id: '{{ envOrDefault "MACOS_NOTARY_ISSUER_ID" "" }}'
+        key_id: '{{ envOrDefault "MACOS_NOTARY_KEY_ID" "" }}'
+        key: '{{ envOrDefault "MACOS_NOTARY_KEY" "" }}'
+        wait: true
+        timeout: 20m
+
+archives:
+  - id: cld
+    ids: [cld]
+    name_template: "cld_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    builds_info:
+      mtime: "{{ .CommitDate }}"
+    files:
+      - src: README.md
+        info:
+          mtime: "{{ .CommitDate }}"
+      - src: THIRD_PARTY_LICENSES
+        info:
+          mtime: "{{ .CommitDate }}"
+      # cld.bash, _cld, cld.fish and cld.ps1, written by the before hook.
+      - src: completions/*
+        dst: completions
+        info:
+          mtime: "{{ .CommitDate }}"
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+# One SPDX SBOM per archive (cld_<version>_<os>_<arch>.<ext>.sbom.json), for a release proper
+# only, by syft at the version the before hook built. No --enrich: the SBOM is made from the
+# archive alone, with no network lookups. The command runs in dist/.
+sboms:
+  - id: archive
+    artifacts: archive
+    disable: "{{ .IsSnapshot }}"
+    cmd: ../bin/tools/syft-v1.57.2/syft
+    args: ["scan", "$artifact", "--output", "spdx-json=$document"]
+    env:
+      - SYFT_FILE_METADATA_CATALOGER_ENABLED=true
+      - SYFT_CHECK_FOR_APP_UPDATE=false
+
+# A DRAFT GitHub release with the archives, checksums.txt and the SBOMs, marked as a
+# pre-release when the tag has a hyphen (v2.0.0-beta.1). Off unless CLD_GORELEASER_PUBLISH=1,
+# so a `goreleaser release` run by hand in a tagged clone with a token cannot publish. The
+# release workflow does not set it: it creates the draft itself, with gh, from files it has
+# already checked, tested and attested. Needs GITHUB_TOKEN when on.
+release:
+  disable: '{{ ne (envOrDefault "CLD_GORELEASER_PUBLISH" "") "1" }}'
+  github:
+    owner: '{{ index (split .Env.CLD_RELEASE_REPO "/") 0 }}'
+    name: '{{ index (split .Env.CLD_RELEASE_REPO "/") 1 }}'
+  draft: true
+  prerelease: auto
+  name_template: "cld {{ .Tag }}"
+
+changelog:
+  disable: true
+
+# A Homebrew cask (casks are what this goreleaser version recommends for prebuilt binaries;
+# brews, for formulas, is deprecated). The cask file is always written to
+# dist/homebrew/Casks/cld.rb. goreleaser pushes it to the tap only with CLD_GORELEASER_PUBLISH=1,
+# HOMEBREW_TAP_TOKEN and MACOS_NOTARY_KEY all set: Homebrew quarantines what a cask downloads,
+# and macOS refuses to run a quarantined binary that is not notarised. The release workflow
+# never pushes from here: its homebrew job pushes the file once notarisation has been checked
+# and the release is published, because the cask's download addresses only work from then.
+homebrew_casks:
+  - name: cld
+    ids: [cld]
+    binaries: [cld]
+    description: "Cloudinary command-line interface"
+    homepage: "https://cloudinary.com"
+    # Set here, not taken from the release section, which is off unless CLD_GORELEASER_PUBLISH=1.
+    url:
+      template: 'https://github.com/{{ .Env.CLD_RELEASE_REPO }}/releases/download/{{ .Tag }}/{{ .ArtifactName }}'
+    completions:
+      bash: completions/cld.bash
+      zsh: completions/_cld
+      fish: completions/cld.fish
+    repository:
+      owner: '{{ index (split (envOrDefault "CLD_HOMEBREW_TAP" "cloudinary/homebrew-tap") "/") 0 }}'
+      name: '{{ index (split (envOrDefault "CLD_HOMEBREW_TAP" "cloudinary/homebrew-tap") "/") 1 }}'
+      token: '{{ envOrDefault "HOMEBREW_TAP_TOKEN" "" }}'
+    skip_upload: '{{ if and (eq (envOrDefault "CLD_GORELEASER_PUBLISH" "") "1") (isEnvSet "HOMEBREW_TAP_TOKEN") (isEnvSet "MACOS_NOTARY_KEY") }}false{{ else }}true{{ end }}'

@@ -1,0 +1,21 @@
+Usage:
+  cld rm <public_id>... | - [flags]
+
+Remove assets by public ID; asks first (--yes off a terminal).
+
+With - the IDs are read from stdin, one per line or NUL-separated, for example from
+cld ls --prefix tmp/ -q | cld rm - --yes
+Reading stdin always needs --yes (or --dry-run): the question cannot be answered there.
+An ID already gone is reported as a success, so running the same command again is safe.
+
+Flags:
+      --invalidate          Also invalidate the CDN copies of the assets
+      --resource-type type  The assets' type: image, video or raw (default image)
+      --type type           The delivery type: upload, private, authenticated... (default upload)
+
+Examples:
+  cld rm old/banner --yes
+  cld rm a b c --dry-run
+  cld rm intro --resource-type video --invalidate --yes
+
+Run `cld --help` to see the global flags.

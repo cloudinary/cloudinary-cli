@@ -1,0 +1,41 @@
+Usage:
+  cld sync <local_folder> <cloudinary_folder> [flags]
+
+Keep a local folder and a Cloudinary folder in step (--push or --pull).
+
+Push uploads new and changed files; pull downloads them. A file is in sync when its MD5
+equals the asset's etag. Files only on the receiving side are deleted with -F or --yes,
+kept with -K, and asked about on a terminal. A changed file that replaces an existing asset
+is sent with invalidate, so the CDN stops serving the old copy; that can take a few minutes.
+-O invalidate false skips it. An empty (0-byte) file is never uploaded: it is a failed item.
+
+Matching: the folder mode is the product environment's setting, which sync asks the service
+for at the start of a run. In fixed folder mode an upload's public ID is the Cloudinary folder
+plus the file's path in the local folder, without its extension (raw files keep it) and
+cleaned up by the service (my pic.jpg becomes my_pic); a file matches the asset with that
+public ID and format. In dynamic folder mode the service gives each upload a random public ID,
+and a file matches by asset folder and display name (the file name), never by public ID.
+Delivery URLs carry that random ID: take it from the public_id column of the sync output, or
+from cld ls or cld search. Options that name uploads after their files (-o use_filename true
+-o unique_filename false) give fixed public IDs instead: sync then checks them for collisions
+before uploading, as in fixed folder mode.
+
+Flags:
+  -w, --concurrent-workers int               Transfers at once (at least 1) (default 30)
+  -D, --deletion-batch-size int              Remote assets per delete request, 1 to 100 (default 30)
+  -F, --force                                Delete files that exist only on the receiving side without asking
+  -H, --include-hidden                       Also sync hidden files and folders
+  -K, --keep-unique                          Keep files that exist only on the receiving side
+  -o, --optional-parameter KEY VALUE         Send an upload option KEY VALUE as a string; repeatable
+  -O, --optional-parameter-parsed KEY VALUE  Send an upload option KEY VALUE, its value read as JSON or a boolean; repeatable
+      --pull                                 Download new and changed files from the Cloudinary folder
+      --push                                 Upload new and changed files from the local folder
+      --status status                        Only assets with this status: all, active or pending (old -st)
+
+Examples:
+  cld sync images products --push -K
+  cld sync images products --push --dry-run
+  cld sync backup products --pull -K
+  cld sync images web --push -F -w 10 -o tags synced
+
+Run `cld --help` to see the global flags.

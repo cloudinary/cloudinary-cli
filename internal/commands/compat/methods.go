@@ -1,0 +1,386 @@
+package compat
+
+import "strings"
+
+// Method is one old method: its Python signature facts (as testdata/compat/methods.json records
+// them), the request it sends, and the port of what the SDK function did with its arguments.
+type Method struct {
+	Family Family
+	Name   string
+	// Args are the names positional tokens fill, in order (getfullargspec(func).args).
+	Args []string
+	// Required is how many leading Args are required; Defaults are the others' defaults (a
+	// string, or nil for None).
+	Required int
+	Defaults []any
+	// ListParams are the docstring parameters typed as lists, in docstring order: their values
+	// are split on commas, and the last one not given as a keyword takes extra positional tokens.
+	ListParams []string
+	// HTTPMethod and Path describe the request; {cloud} and the {names} are filled in, a part in
+	// [brackets] only when given. They are documentation; build makes the request.
+	HTTPMethod string
+	Path       string
+	// Operation is the API operation ID the call corresponds to, "" when the API description has
+	// none.
+	Operation string
+	// Destructive marks the bulk deletes the old CLI confirmed unless -F.
+	Destructive bool
+	// NotShortcut is true when `cld <name>` was a root command, not this method.
+	NotShortcut bool
+	// Read is true for a POST that only reads (visual_search): a dry run sends nothing for it.
+	Read bool
+	// NoOptions is true for a function without **options (some utils): Python refused any
+	// keyword that is not one of Args.
+	NoOptions bool
+	// Mapped is true when the differential test reproduces every recorded request of the
+	// method; Reason says why not otherwise.
+	Mapped bool
+	Reason string
+	// Instead is the fix of an unmapped method that has another command instead.
+	Instead string
+
+	build func(*call) (reqs, error)
+}
+
+// CursorField is the response field -A follows: derived_next_cursor for resource,
+// next_cursor for the other admin methods, "" for uploader methods.
+func (m *Method) CursorField() string {
+	switch {
+	case m.Family != Admin:
+		return "" // only admin had -A
+	case m.Name == "resource":
+		return "derived_next_cursor"
+	}
+	return "next_cursor"
+}
+
+// printedParams is the parameter list -ls printed: the positional names, then options.
+func (m *Method) printedParams() string {
+	if m.NoOptions {
+		return strings.Join(m.Args, ", ")
+	}
+	return strings.Join(append(append([]string(nil), m.Args...), "options"), ", ")
+}
+
+func strs(s ...string) []string { return s }
+
+// table is the frozen method table, in -ls order: 81 admin methods, 22 uploader methods, then
+// the later families (methods_more.go), appended by init.
+var table = append(baseTable[:], moreTable...)
+
+// baseTable holds the admin and uploader methods.
+var baseTable = [...]Method{
+
+	// admin
+	{Family: Admin, Name: "ack_notifications", Args: strs("receipt_handles"), Required: 1, ListParams: strs("receipt_handles"),
+		HTTPMethod: "POST", Path: "/v2/notifications/{cloud}/messages/ack",
+		Mapped: true, build: admAckNotifications},
+	{Family: Admin, Name: "add_metadata_field", Args: strs("field"), Required: 1,
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/metadata_fields", Operation: "createMetadataField",
+		Mapped: true, build: admAddMetadataField},
+	{Family: Admin, Name: "add_metadata_rule", Args: strs("rule"), Required: 1,
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/metadata_rules", Operation: "createMetadataRule",
+		Mapped: true, build: admAddMetadataRule},
+	{Family: Admin, Name: "add_related_assets", Args: strs("public_id", "assets_to_relate", "resource_type", "type"), Required: 2, Defaults: []any{"image", "upload"}, ListParams: strs("assets_to_relate"),
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/resources/related_assets/{resource_type}/{type}/{public_id}", Operation: "createAssetRelationsByPublicId",
+		Mapped: true, build: admAddRelatedAssets},
+	{Family: Admin, Name: "add_related_assets_by_asset_ids", Args: strs("asset_id", "assets_to_relate"), Required: 2, ListParams: strs("assets_to_relate"),
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/resources/related_assets/{asset_id}", Operation: "createAssetRelationsByAssetId",
+		Mapped: true, build: admAddRelatedAssetsByAssetIDs},
+	{Family: Admin, Name: "analyze", Args: strs("input_type", "analysis_type", "uri"), Required: 2, Defaults: []any{nil},
+		HTTPMethod: "POST", Path: "/v2/{cloud}/analysis/analyze/{input_type}",
+		Mapped: true, build: admAnalyze},
+	{Family: Admin, Name: "call_metadata_rules_api", Args: strs("method", "uri", "params"), Required: 3,
+		HTTPMethod: "{method}", Path: "/v1_1/{cloud}/metadata_rules/{uri...}",
+		Mapped: true, build: admCallMetadataRulesAPI},
+	{Family: Admin, Name: "config",
+		HTTPMethod: "GET", Path: "/v1_1/{cloud}/config",
+		NotShortcut: true, Mapped: true, build: admConfig},
+	{Family: Admin, Name: "create_folder", Args: strs("path"), Required: 1,
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/folders/{path}", Operation: "createFolder",
+		Mapped: true, build: admCreateFolder},
+	{Family: Admin, Name: "create_streaming_profile", Args: strs("name"), Required: 1, ListParams: strs("representations"),
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/streaming_profiles", Operation: "createStreamingProfile",
+		Mapped: true, build: admCreateStreamingProfile},
+	{Family: Admin, Name: "create_transformation", Args: strs("name", "definition"), Required: 2,
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/transformations", Operation: "createTransformation",
+		Mapped: true, build: admCreateTransformation},
+	{Family: Admin, Name: "create_trigger", Args: strs("uri", "event_type", "uri_type"), Required: 2, Defaults: []any{nil},
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/triggers", Operation: "createTrigger",
+		Mapped: true, build: admCreateTrigger},
+	{Family: Admin, Name: "create_upload_mapping", Args: strs("name"), Required: 1,
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/upload_mappings", Operation: "createUploadMapping",
+		Mapped: true, build: admSaveUploadMapping("post")},
+	{Family: Admin, Name: "create_upload_preset",
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/upload_presets", Operation: "createUploadPreset",
+		Mapped: true, build: admCreateUploadPreset},
+	{Family: Admin, Name: "delete_all_resources", ListParams: strs("transformations"),
+		HTTPMethod: "DELETE", Path: "/v1_1/{cloud}/resources/{resource_type}/{type}", Operation: "deleteResourcesByPublicId",
+		Destructive: true, Mapped: true, build: admDeleteAllResources},
+	{Family: Admin, Name: "delete_backed_up_assets", Args: strs("asset_id", "version_ids"), Required: 2, ListParams: strs("version_ids"),
+		HTTPMethod: "DELETE", Path: "/v1_1/{cloud}/resources/backup/{asset_id}", Operation: "deleteBackupVersions",
+		Mapped: true, build: admDeleteBackedUpAssets},
+	{Family: Admin, Name: "delete_datasource_entries", Args: strs("field_external_id", "entries_external_id"), Required: 2, ListParams: strs("entries_external_id"),
+		HTTPMethod: "DELETE", Path: "/v1_1/{cloud}/metadata_fields/{field_external_id}/datasource", Operation: "deleteMetadataFieldDatasource",
+		Mapped: true, build: admDeleteDatasourceEntries},
+	{Family: Admin, Name: "delete_derived_by_transformation", Args: strs("public_ids", "transformations", "resource_type", "type", "invalidate"), Required: 2, Defaults: []any{"image", "upload", nil}, ListParams: strs("public_ids", "transformations"),
+		HTTPMethod: "DELETE", Path: "/v1_1/{cloud}/resources/{resource_type}/{type}", Operation: "deleteResourcesByPublicId",
+		Mapped: true, build: admDeleteDerivedByTransformation},
+	{Family: Admin, Name: "delete_derived_resources", Args: strs("derived_resource_ids"), Required: 1, ListParams: strs("derived_resource_ids"),
+		HTTPMethod: "DELETE", Path: "/v1_1/{cloud}/derived_resources", Operation: "derivedDestroy",
+		Mapped: true, build: admDeleteDerivedResources},
+	{Family: Admin, Name: "delete_folder", Args: strs("path"), Required: 1,
+		HTTPMethod: "DELETE", Path: "/v1_1/{cloud}/folders/{path}", Operation: "destroyFolder",
+		Mapped: true, build: admDeleteFolder},
+	{Family: Admin, Name: "delete_metadata_field", Args: strs("field_external_id"), Required: 1,
+		HTTPMethod: "DELETE", Path: "/v1_1/{cloud}/metadata_fields/{field_external_id}", Operation: "deleteMetadataField",
+		Mapped: true, build: admDeleteMetadataField},
+	{Family: Admin, Name: "delete_metadata_rule", Args: strs("rule_external_id"), Required: 1,
+		HTTPMethod: "DELETE", Path: "/v1_1/{cloud}/metadata_rules/{rule_external_id}", Operation: "deleteMetadataRule",
+		Mapped: true, build: admDeleteMetadataRule},
+	{Family: Admin, Name: "delete_related_assets", Args: strs("public_id", "assets_to_unrelate", "resource_type", "type"), Required: 2, Defaults: []any{"image", "upload"}, ListParams: strs("assets_to_unrelate"),
+		HTTPMethod: "DELETE", Path: "/v1_1/{cloud}/resources/related_assets/{resource_type}/{type}/{public_id}", Operation: "deleteAssetRelationsByPublicId",
+		Mapped: true, build: admDeleteRelatedAssets},
+	{Family: Admin, Name: "delete_related_assets_by_asset_ids", Args: strs("asset_id", "assets_to_unrelate"), Required: 2, ListParams: strs("assets_to_unrelate"),
+		HTTPMethod: "DELETE", Path: "/v1_1/{cloud}/resources/related_assets/{asset_id}", Operation: "deleteAssetRelationsByAssetId",
+		Mapped: true, build: admDeleteRelatedAssetsByAssetIDs},
+	{Family: Admin, Name: "delete_resources", Args: strs("public_ids"), Required: 1, ListParams: strs("public_ids", "transformations"),
+		HTTPMethod: "DELETE", Path: "/v1_1/{cloud}/resources/{resource_type}/{type}", Operation: "deleteResourcesByPublicId",
+		Mapped: true, build: admDeleteResources},
+	{Family: Admin, Name: "delete_resources_by_asset_ids", Args: strs("asset_ids"), Required: 1, ListParams: strs("asset_ids", "transformations"),
+		HTTPMethod: "DELETE", Path: "/v1_1/{cloud}/resources",
+		Mapped: true, build: admDeleteResourcesByAssetIDs},
+	{Family: Admin, Name: "delete_resources_by_prefix", Args: strs("prefix"), Required: 1, ListParams: strs("transformations"),
+		HTTPMethod: "DELETE", Path: "/v1_1/{cloud}/resources/{resource_type}/{type}", Operation: "deleteResourcesByPublicId",
+		Destructive: true, Mapped: true, build: admDeleteResourcesByPrefix},
+	{Family: Admin, Name: "delete_resources_by_tag", Args: strs("tag"), Required: 1, ListParams: strs("transformations"),
+		HTTPMethod: "DELETE", Path: "/v1_1/{cloud}/resources/{resource_type}/tags/{tag}",
+		Destructive: true, Mapped: true, build: admDeleteResourcesByTag},
+	{Family: Admin, Name: "delete_streaming_profile", Args: strs("name"), Required: 1,
+		HTTPMethod: "DELETE", Path: "/v1_1/{cloud}/streaming_profiles/{name}", Operation: "deleteStreamingProfile",
+		Mapped: true, build: admDeleteStreamingProfile},
+	{Family: Admin, Name: "delete_transformation", Args: strs("transformation"), Required: 1,
+		HTTPMethod: "DELETE", Path: "/v1_1/{cloud}/transformations", Operation: "deleteTransformation",
+		Mapped: true, build: admDeleteTransformation},
+	{Family: Admin, Name: "delete_trigger", Args: strs("trigger_id"), Required: 1,
+		HTTPMethod: "DELETE", Path: "/v1_1/{cloud}/triggers/{trigger_id}", Operation: "deleteTrigger",
+		Mapped: true, build: admDeleteTrigger},
+	{Family: Admin, Name: "delete_upload_mapping", Args: strs("name"), Required: 1,
+		HTTPMethod: "DELETE", Path: "/v1_1/{cloud}/upload_mappings", Operation: "deleteUploadMapping",
+		Mapped: true, build: admDeleteUploadMapping},
+	{Family: Admin, Name: "delete_upload_preset", Args: strs("name"), Required: 1,
+		HTTPMethod: "DELETE", Path: "/v1_1/{cloud}/upload_presets/{name}", Operation: "deleteUploadPreset",
+		Mapped: true, build: admDeleteUploadPreset},
+	{Family: Admin, Name: "get_streaming_profile", Args: strs("name"), Required: 1,
+		HTTPMethod: "GET", Path: "/v1_1/{cloud}/streaming_profiles/{name}", Operation: "getStreamingProfile",
+		Mapped: true, build: admGetStreamingProfile},
+	{Family: Admin, Name: "list_metadata_fields",
+		HTTPMethod: "GET", Path: "/v1_1/{cloud}/metadata_fields", Operation: "listMetadataFields",
+		Mapped: true, build: admListMetadataFields},
+	{Family: Admin, Name: "list_metadata_rules",
+		HTTPMethod: "GET", Path: "/v1_1/{cloud}/metadata_rules", Operation: "listMetadataRules",
+		Mapped: true, build: admListMetadataRules},
+	{Family: Admin, Name: "list_streaming_profiles",
+		HTTPMethod: "GET", Path: "/v1_1/{cloud}/streaming_profiles", Operation: "getStreamingProfiles",
+		Mapped: true, build: admListStreamingProfiles},
+	{Family: Admin, Name: "metadata_field_by_field_id", Args: strs("field_external_id"), Required: 1,
+		HTTPMethod: "GET", Path: "/v1_1/{cloud}/metadata_fields/{field_external_id}", Operation: "getMetadataField",
+		Mapped: true, build: admMetadataFieldByFieldID},
+	{Family: Admin, Name: "notifications", Args: strs("channel", "batch_id", "max_messages", "wait_seconds", "visibility_timeout"), Defaults: []any{nil, nil, nil, nil, nil},
+		HTTPMethod: "GET", Path: "/v2/notifications/{cloud}/messages",
+		Mapped: true, build: admNotifications},
+	{Family: Admin, Name: "ping",
+		HTTPMethod: "GET", Path: "/v1_1/{cloud}/ping",
+		Mapped: true, build: admPing},
+	{Family: Admin, Name: "publish_by_ids", Args: strs("public_ids"), Required: 1, ListParams: strs("public_ids"),
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/resources/{resource_type}/publish_resources",
+		Mapped: true, build: admPublish("public_ids")},
+	{Family: Admin, Name: "publish_by_prefix", Args: strs("prefix"), Required: 1,
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/resources/{resource_type}/publish_resources",
+		Mapped: true, build: admPublish("prefix")},
+	{Family: Admin, Name: "publish_by_tag", Args: strs("tag"), Required: 1,
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/resources/{resource_type}/publish_resources",
+		Mapped: true, build: admPublish("tag")},
+	{Family: Admin, Name: "rename_folder", Args: strs("from_path", "to_path"), Required: 2,
+		HTTPMethod: "PUT", Path: "/v1_1/{cloud}/folders/{from_path}", Operation: "updateFolder",
+		Mapped: true, build: admRenameFolder},
+	{Family: Admin, Name: "reorder_metadata_field_datasource", Args: strs("field_external_id", "order_by", "direction"), Required: 2, Defaults: []any{nil},
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/metadata_fields/{field_external_id}/datasource/order", Operation: "orderMetadataFieldDatasourcePost",
+		Mapped: true, build: admReorderMetadataFieldDatasource},
+	{Family: Admin, Name: "reorder_metadata_fields", Args: strs("order_by", "direction"), Required: 1, Defaults: []any{nil},
+		HTTPMethod: "PUT", Path: "/v1_1/{cloud}/metadata_fields/order", Operation: "reorderMetadataFields",
+		Mapped: true, build: admReorderMetadataFields},
+	{Family: Admin, Name: "resource", Args: strs("public_id"), Required: 1,
+		HTTPMethod: "GET", Path: "/v1_1/{cloud}/resources/{resource_type}/{type}/{public_id}", Operation: "getResourceByPublicId",
+		Mapped: true, build: admResource},
+	{Family: Admin, Name: "resource_by_asset_id", Args: strs("asset_id"), Required: 1,
+		HTTPMethod: "GET", Path: "/v1_1/{cloud}/resources/{asset_id}", Operation: "getResourceByAssetId",
+		Mapped: true, build: admResourceByAssetID},
+	{Family: Admin, Name: "resource_types",
+		HTTPMethod: "GET", Path: "/v1_1/{cloud}/resources", Operation: "listResourceTypes",
+		Mapped: true, build: admResourceTypes},
+	{Family: Admin, Name: "resources",
+		HTTPMethod: "GET", Path: "/v1_1/{cloud}/resources/{resource_type}[/{type}]", Operation: "listImages",
+		Mapped: true, build: admResources},
+	{Family: Admin, Name: "resources_by_asset_folder", Args: strs("asset_folder"), Required: 1,
+		HTTPMethod: "GET", Path: "/v1_1/{cloud}/resources/by_asset_folder", Operation: "listResourcesByAssetFolder",
+		Mapped: true, build: admResourcesByAssetFolder},
+	{Family: Admin, Name: "resources_by_asset_ids", Args: strs("asset_ids"), Required: 1, ListParams: strs("asset_ids"),
+		HTTPMethod: "GET", Path: "/v1_1/{cloud}/resources/by_asset_ids", Operation: "listResourcesByAssetIDs",
+		Mapped: true, build: admResourcesByAssetIDs},
+	{Family: Admin, Name: "resources_by_context", Args: strs("key", "value"), Required: 1, Defaults: []any{nil},
+		HTTPMethod: "GET", Path: "/v1_1/{cloud}/resources/{resource_type}/context", Operation: "listResourcesByContext",
+		Mapped: true, build: admResourcesByContext},
+	{Family: Admin, Name: "resources_by_ids", Args: strs("public_ids"), Required: 1, ListParams: strs("public_ids"),
+		HTTPMethod: "GET", Path: "/v1_1/{cloud}/resources/{resource_type}/{type}",
+		Mapped: true, build: admResourcesByIDs},
+	{Family: Admin, Name: "resources_by_moderation", Args: strs("kind", "status"), Required: 2,
+		HTTPMethod: "GET", Path: "/v1_1/{cloud}/resources/{resource_type}/moderations/{kind}/{status}", Operation: "listResourcesByModerationKindAndStatus",
+		Mapped: true, build: admResourcesByModeration},
+	{Family: Admin, Name: "resources_by_tag", Args: strs("tag"), Required: 1,
+		HTTPMethod: "GET", Path: "/v1_1/{cloud}/resources/{resource_type}/tags/{tag}",
+		Mapped: true, build: admResourcesByTag},
+	{Family: Admin, Name: "restore", Args: strs("public_ids"), Required: 1, ListParams: strs("public_ids", "versions"),
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/resources/{resource_type}/{type}/restore",
+		Mapped: true, build: admRestore},
+	{Family: Admin, Name: "restore_by_asset_ids", Args: strs("asset_ids"), Required: 1, ListParams: strs("asset_ids", "versions"),
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/resources/restore", Operation: "restoreResourcesByAssetIDs",
+		Mapped: true, build: admRestoreByAssetIDs},
+	{Family: Admin, Name: "restore_metadata_field_datasource", Args: strs("field_external_id", "entries_external_ids"), Required: 2, ListParams: strs("entries_external_ids"),
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/metadata_fields/{field_external_id}/datasource_restore", Operation: "restoreMetadataFieldDatasource",
+		Mapped: true, build: admRestoreMetadataFieldDatasource},
+	{Family: Admin, Name: "root_folders",
+		HTTPMethod: "GET", Path: "/v1_1/{cloud}/folders", Operation: "listRootFolders",
+		Mapped: true, build: admRootFolders},
+	{Family: Admin, Name: "subfolders", Args: strs("of_folder_path"), Required: 1,
+		HTTPMethod: "GET", Path: "/v1_1/{cloud}/folders/{of_folder_path}", Operation: "showFolder",
+		Mapped: true, build: admSubfolders},
+	{Family: Admin, Name: "tags",
+		HTTPMethod: "GET", Path: "/v1_1/{cloud}/tags/{resource_type}", Operation: "listResourceTags",
+		Mapped: true, build: admTags},
+	{Family: Admin, Name: "test_trigger", Args: strs("trigger_id", "sample_data"), Required: 1, Defaults: []any{nil},
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/triggers/{trigger_id}/test", Operation: "testTrigger",
+		Mapped: true, build: admTestTrigger},
+	{Family: Admin, Name: "transformation", Args: strs("transformation"), Required: 1,
+		HTTPMethod: "GET", Path: "/v1_1/{cloud}/transformations", Operation: "getTransformation",
+		Mapped: true, build: admTransformation},
+	{Family: Admin, Name: "transformations",
+		HTTPMethod: "GET", Path: "/v1_1/{cloud}/transformations", Operation: "listTransformations",
+		Mapped: true, build: admTransformations},
+	{Family: Admin, Name: "triggers",
+		HTTPMethod: "GET", Path: "/v1_1/{cloud}/triggers", Operation: "listTrigger",
+		Mapped: true, build: admTriggers},
+	{Family: Admin, Name: "update", Args: strs("public_id"), Required: 1,
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/resources/{resource_type}/{type}/{public_id}", Operation: "updateResourceByPublicId",
+		Mapped: true, build: admUpdate},
+	{Family: Admin, Name: "update_metadata_field", Args: strs("field_external_id", "field"), Required: 2,
+		HTTPMethod: "PUT", Path: "/v1_1/{cloud}/metadata_fields/{field_external_id}", Operation: "updateMetadataField",
+		Mapped: true, build: admUpdateMetadataField},
+	{Family: Admin, Name: "update_metadata_field_datasource", Args: strs("field_external_id", "entries_external_id"), Required: 2, ListParams: strs("entries_external_id"),
+		HTTPMethod: "PUT", Path: "/v1_1/{cloud}/metadata_fields/{field_external_id}/datasource", Operation: "updateMetadataFieldDatasource",
+		Mapped: true, build: admUpdateMetadataFieldDatasource},
+	{Family: Admin, Name: "update_metadata_rule", Args: strs("rule_external_id", "rule"), Required: 2,
+		HTTPMethod: "PUT", Path: "/v1_1/{cloud}/metadata_rules/{rule_external_id}", Operation: "updateMetadataRule",
+		Mapped: true, build: admUpdateMetadataRule},
+	{Family: Admin, Name: "update_streaming_profile", Args: strs("name"), Required: 1, ListParams: strs("representations"),
+		HTTPMethod: "PUT", Path: "/v1_1/{cloud}/streaming_profiles/{name}", Operation: "updateStreamingProfile",
+		Mapped: true, build: admUpdateStreamingProfile},
+	{Family: Admin, Name: "update_transformation", Args: strs("transformation"), Required: 1,
+		HTTPMethod: "PUT", Path: "/v1_1/{cloud}/transformations", Operation: "updateTransformation",
+		Mapped: true, build: admUpdateTransformation},
+	{Family: Admin, Name: "update_trigger", Args: strs("trigger_id", "new_uri"), Required: 2,
+		HTTPMethod: "PUT", Path: "/v1_1/{cloud}/triggers/{trigger_id}", Operation: "updateTrigger",
+		Mapped: true, build: admUpdateTrigger},
+	{Family: Admin, Name: "update_upload_mapping", Args: strs("name"), Required: 1,
+		HTTPMethod: "PUT", Path: "/v1_1/{cloud}/upload_mappings", Operation: "updateUploadMapping",
+		Mapped: true, build: admSaveUploadMapping("put")},
+	{Family: Admin, Name: "update_upload_preset", Args: strs("name"), Required: 1,
+		HTTPMethod: "PUT", Path: "/v1_1/{cloud}/upload_presets/{name}", Operation: "updateUploadPreset",
+		Mapped: true, build: admUpdateUploadPreset},
+	{Family: Admin, Name: "upload_mapping", Args: strs("name"), Required: 1,
+		HTTPMethod: "GET", Path: "/v1_1/{cloud}/upload_mappings", Operation: "listUploadMappings",
+		Mapped: true, build: admUploadMapping},
+	{Family: Admin, Name: "upload_mappings",
+		HTTPMethod: "GET", Path: "/v1_1/{cloud}/upload_mappings", Operation: "listUploadMappings",
+		Mapped: true, build: admUploadMappings},
+	{Family: Admin, Name: "upload_preset", Args: strs("name"), Required: 1,
+		HTTPMethod: "GET", Path: "/v1_1/{cloud}/upload_presets/{name}", Operation: "getUploadPreset",
+		Mapped: true, build: admUploadPreset},
+	{Family: Admin, Name: "upload_presets",
+		HTTPMethod: "GET", Path: "/v1_1/{cloud}/upload_presets", Operation: "listUploadPresets",
+		Mapped: true, build: admUploadPresets},
+	{Family: Admin, Name: "usage",
+		HTTPMethod: "GET", Path: "/v1_1/{cloud}/usage[/{date}]", Operation: "getUsage",
+		Mapped: true, build: admUsage},
+	{Family: Admin, Name: "visual_search", Args: strs("image_url", "image_asset_id", "text", "image_file"), Defaults: []any{nil, nil, nil, nil},
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/resources/visual_search", Operation: "visualSearchAssets",
+		Read: true, Mapped: true, build: admVisualSearch},
+
+	// uploader
+	{Family: Uploader, Name: "add_context", Args: strs("context", "public_ids"), Required: 2, ListParams: strs("public_ids"),
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/{resource_type}/context", Operation: "updateAssetsContext",
+		Mapped: true, build: upAddContext},
+	{Family: Uploader, Name: "add_tag", Args: strs("tag", "public_ids"), Required: 1, Defaults: []any{nil}, ListParams: strs("public_ids"),
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/{resource_type}/tags", Operation: "updateAssetsTags",
+		Mapped: true, build: upAddTag},
+	{Family: Uploader, Name: "create_archive",
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/{resource_type}/generate_archive", Operation: "generateArchive",
+		Mapped: true, build: upCreateArchive},
+	{Family: Uploader, Name: "create_slideshow", ListParams: strs("transformation", "manifest_transformation", "tags"),
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/{resource_type}/create_slideshow",
+		Mapped: true, build: upCreateSlideshow},
+	{Family: Uploader, Name: "create_zip",
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/{resource_type}/generate_archive", Operation: "generateArchive",
+		Mapped: true, build: upCreateZip},
+	{Family: Uploader, Name: "destroy", Args: strs("public_id"), Required: 1,
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/{resource_type}/destroy", Operation: "destroyAsset",
+		Mapped: true, build: upDestroy},
+	{Family: Uploader, Name: "download_generated_sprite", Args: strs("tag", "urls"), Defaults: []any{nil, nil}, ListParams: strs("urls"),
+		HTTPMethod: "", Path: "",
+		Reason: "signs a download URL locally, which needs the API secret at build time", build: upLocalURL},
+	{Family: Uploader, Name: "download_multi", Args: strs("tag", "urls"), Defaults: []any{nil, nil}, ListParams: strs("urls"),
+		HTTPMethod: "", Path: "",
+		Reason: "signs a download URL locally, which needs the API secret at build time", build: upLocalURL},
+	{Family: Uploader, Name: "explicit", Args: strs("public_id"), Required: 1,
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/{resource_type}/explicit", Operation: "explicitAsset",
+		Mapped: true, build: upExplicit},
+	{Family: Uploader, Name: "explode", Args: strs("public_id"), Required: 1,
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/{resource_type}/explode", Operation: "explodeResource",
+		Mapped: true, build: upExplode},
+	{Family: Uploader, Name: "generate_sprite", Args: strs("tag", "urls"), Defaults: []any{nil, nil}, ListParams: strs("urls"),
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/{resource_type}/sprite",
+		Mapped: true, build: upMultiSprite("sprite")},
+	{Family: Uploader, Name: "multi", Args: strs("tag", "urls"), Defaults: []any{nil, nil}, ListParams: strs("urls"),
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/{resource_type}/multi",
+		Mapped: true, build: upMultiSprite("multi")},
+	{Family: Uploader, Name: "remove_all_context", Args: strs("public_ids"), Required: 1, ListParams: strs("public_ids"),
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/{resource_type}/context", Operation: "updateAssetsContext",
+		Mapped: true, build: upRemoveAllContext},
+	{Family: Uploader, Name: "remove_all_tags", Args: strs("public_ids"), Required: 1, ListParams: strs("public_ids"),
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/{resource_type}/tags", Operation: "updateAssetsTags",
+		Mapped: true, build: upRemoveAllTags},
+	{Family: Uploader, Name: "remove_tag", Args: strs("tag", "public_ids"), Required: 1, Defaults: []any{nil}, ListParams: strs("public_ids"),
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/{resource_type}/tags", Operation: "updateAssetsTags",
+		Mapped: true, build: upRemoveTag},
+	{Family: Uploader, Name: "rename", Args: strs("from_public_id", "to_public_id"), Required: 2,
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/{resource_type}/rename", Operation: "renameAsset",
+		Mapped: true, build: upRename},
+	{Family: Uploader, Name: "replace_tag", Args: strs("tag", "public_ids"), Required: 1, Defaults: []any{nil}, ListParams: strs("public_ids"),
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/{resource_type}/tags", Operation: "updateAssetsTags",
+		Mapped: true, build: upReplaceTag},
+	{Family: Uploader, Name: "text", Args: strs("text"), Required: 1,
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/{resource_type}/text", Operation: "text",
+		Mapped: true, build: upText},
+	{Family: Uploader, Name: "unsigned_upload", Args: strs("file", "upload_preset"), Required: 2,
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/{resource_type}/upload", Operation: "upload",
+		Mapped: true, build: upUnsignedUpload},
+	{Family: Uploader, Name: "update_metadata", Args: strs("metadata", "public_ids"), Required: 2, ListParams: strs("public_ids"),
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/{resource_type}/metadata", Operation: "updateAssetsMetadata",
+		Mapped: true, build: upUpdateMetadata},
+	{Family: Uploader, Name: "upload", Args: strs("file"), Required: 1,
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/{resource_type}/upload", Operation: "upload",
+		Mapped: true, build: upUpload},
+	{Family: Uploader, Name: "upload_large", Args: strs("file"), Required: 1,
+		HTTPMethod: "POST", Path: "/v1_1/{cloud}/{resource_type}/upload", Operation: "upload",
+		Mapped: true, build: upUploadLarge},
+}

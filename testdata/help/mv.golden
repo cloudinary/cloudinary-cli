@@ -1,0 +1,25 @@
+Usage:
+  cld mv <public_id> <new_public_id> | <public_id>... --folder <folder> [flags]
+
+Rename an asset, or move assets into an asset folder.
+
+With two public IDs, renames the first to the second; --overwrite replaces an asset already
+there (asks first; --yes off a terminal). With --folder, moves every ID given into that asset
+folder, keeping its public ID. With - and --folder the IDs are read from stdin, one per line
+or NUL-separated, for example from
+cld ls --prefix tmp/ -q | cld mv - --folder archive
+
+Flags:
+      --folder folder       Move the assets into this asset folder, keeping their public IDs
+      --invalidate          Invalidate the CDN copies of the renamed asset
+      --overwrite           Replace an asset already at the new public ID (asks first; --yes off a terminal)
+      --resource-type type  The assets' type: image, video or raw (default image)
+      --to-type type        Change the delivery type when renaming
+      --type type           The delivery type: upload, private, authenticated... (default upload)
+
+Examples:
+  cld mv old/banner new/banner
+  cld mv draft final --overwrite --yes
+  cld mv shoe-1 shoe-2 --folder products/shoes
+
+Run `cld --help` to see the global flags.

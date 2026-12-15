@@ -1,0 +1,477 @@
+{
+  "generator": "scripts/config-cases/gen_cases.py",
+  "cases": [
+    {
+      "name": "missing file, set",
+      "input": null,
+      "op": {
+        "op": "set",
+        "name": "a",
+        "address": "cloudinary://111111111111111:dummy-secret-a@cloud-a"
+      },
+      "result": null,
+      "output": "ewogICJhIjogImNsb3VkaW5hcnk6Ly8xMTExMTExMTExMTExMTE6ZHVtbXktc2VjcmV0LWFAY2xvdWQtYSIKfQ==",
+      "mode": "0o600"
+    },
+    {
+      "name": "empty file, set",
+      "input": "",
+      "op": {
+        "op": "set",
+        "name": "a",
+        "address": "cloudinary://111111111111111:dummy-secret-a@cloud-a"
+      },
+      "result": null,
+      "output": "ewogICJhIjogImNsb3VkaW5hcnk6Ly8xMTExMTExMTExMTExMTE6ZHVtbXktc2VjcmV0LWFAY2xvdWQtYSIKfQ==",
+      "mode": "0o600"
+    },
+    {
+      "name": "empty object, rewrite",
+      "input": "e30=",
+      "op": {
+        "op": "rewrite"
+      },
+      "result": null,
+      "output": "e30=",
+      "mode": "0o600"
+    },
+    {
+      "name": "empty object with spaces, rewrite",
+      "input": "IA0KCXsgCiB9Cg==",
+      "op": {
+        "op": "rewrite"
+      },
+      "result": null,
+      "output": "e30=",
+      "mode": "0o600"
+    },
+    {
+      "name": "one entry, rewrite",
+      "input": "eyJhIjogImNsb3VkaW5hcnk6Ly8xMTExMTExMTExMTExMTE6ZHVtbXktc2VjcmV0LWFAY2xvdWQtYSJ9",
+      "op": {
+        "op": "rewrite"
+      },
+      "result": null,
+      "output": "ewogICJhIjogImNsb3VkaW5hcnk6Ly8xMTExMTExMTExMTExMTE6ZHVtbXktc2VjcmV0LWFAY2xvdWQtYSIKfQ==",
+      "mode": "0o600"
+    },
+    {
+      "name": "one entry, set new",
+      "input": "eyJhIjogImNsb3VkaW5hcnk6Ly8xMTExMTExMTExMTExMTE6ZHVtbXktc2VjcmV0LWFAY2xvdWQtYSJ9",
+      "op": {
+        "op": "set",
+        "name": "b",
+        "address": "cloudinary://222222222222222:dummy-secret-b@cloud-b"
+      },
+      "result": null,
+      "output": "ewogICJhIjogImNsb3VkaW5hcnk6Ly8xMTExMTExMTExMTExMTE6ZHVtbXktc2VjcmV0LWFAY2xvdWQtYSIsCiAgImIiOiAiY2xvdWRpbmFyeTovLzIyMjIyMjIyMjIyMjIyMjpkdW1teS1zZWNyZXQtYkBjbG91ZC1iIgp9",
+      "mode": "0o600"
+    },
+    {
+      "name": "default in the middle, replace",
+      "input": "ewogICJvbmUiOiAiY2xvdWRpbmFyeTovLzExMTExMTExMTExMTExMTpkdW1teS1zZWNyZXQtYUBjbG91ZC1hIiwKICAiX19kZWZhdWx0X18iOiAib25lIiwKICAidHdvIjogImNsb3VkaW5hcnk6Ly8yMjIyMjIyMjIyMjIyMjI6ZHVtbXktc2VjcmV0LWJAY2xvdWQtYiIsCiAgInRocmVlIjogImNsb3VkaW5hcnk6Ly8zMzMzMzMzMzMzMzMzMzM6ZHVtbXktc2VjcmV0LWNAY2xvdWQtYyIKfQ==",
+      "op": {
+        "op": "set",
+        "name": "two",
+        "address": "cloudinary://444444444444444:dummy-secret-d@cloud-d"
+      },
+      "result": null,
+      "output": "ewogICJvbmUiOiAiY2xvdWRpbmFyeTovLzExMTExMTExMTExMTExMTpkdW1teS1zZWNyZXQtYUBjbG91ZC1hIiwKICAiX19kZWZhdWx0X18iOiAib25lIiwKICAidHdvIjogImNsb3VkaW5hcnk6Ly80NDQ0NDQ0NDQ0NDQ0NDQ6ZHVtbXktc2VjcmV0LWRAY2xvdWQtZCIsCiAgInRocmVlIjogImNsb3VkaW5hcnk6Ly8zMzMzMzMzMzMzMzMzMzM6ZHVtbXktc2VjcmV0LWNAY2xvdWQtYyIKfQ==",
+      "mode": "0o600"
+    },
+    {
+      "name": "default in the middle, set new",
+      "input": "ewogICJvbmUiOiAiY2xvdWRpbmFyeTovLzExMTExMTExMTExMTExMTpkdW1teS1zZWNyZXQtYUBjbG91ZC1hIiwKICAiX19kZWZhdWx0X18iOiAib25lIiwKICAidHdvIjogImNsb3VkaW5hcnk6Ly8yMjIyMjIyMjIyMjIyMjI6ZHVtbXktc2VjcmV0LWJAY2xvdWQtYiIsCiAgInRocmVlIjogImNsb3VkaW5hcnk6Ly8zMzMzMzMzMzMzMzMzMzM6ZHVtbXktc2VjcmV0LWNAY2xvdWQtYyIKfQ==",
+      "op": {
+        "op": "set",
+        "name": "four",
+        "address": "cloudinary://444444444444444:dummy-secret-d@cloud-d"
+      },
+      "result": null,
+      "output": "ewogICJvbmUiOiAiY2xvdWRpbmFyeTovLzExMTExMTExMTExMTExMTpkdW1teS1zZWNyZXQtYUBjbG91ZC1hIiwKICAiX19kZWZhdWx0X18iOiAib25lIiwKICAidHdvIjogImNsb3VkaW5hcnk6Ly8yMjIyMjIyMjIyMjIyMjI6ZHVtbXktc2VjcmV0LWJAY2xvdWQtYiIsCiAgInRocmVlIjogImNsb3VkaW5hcnk6Ly8zMzMzMzMzMzMzMzMzMzM6ZHVtbXktc2VjcmV0LWNAY2xvdWQtYyIsCiAgImZvdXIiOiAiY2xvdWRpbmFyeTovLzQ0NDQ0NDQ0NDQ0NDQ0NDpkdW1teS1zZWNyZXQtZEBjbG91ZC1kIgp9",
+      "mode": "0o600"
+    },
+    {
+      "name": "default in the middle, remove middle",
+      "input": "ewogICJvbmUiOiAiY2xvdWRpbmFyeTovLzExMTExMTExMTExMTExMTpkdW1teS1zZWNyZXQtYUBjbG91ZC1hIiwKICAiX19kZWZhdWx0X18iOiAib25lIiwKICAidHdvIjogImNsb3VkaW5hcnk6Ly8yMjIyMjIyMjIyMjIyMjI6ZHVtbXktc2VjcmV0LWJAY2xvdWQtYiIsCiAgInRocmVlIjogImNsb3VkaW5hcnk6Ly8zMzMzMzMzMzMzMzMzMzM6ZHVtbXktc2VjcmV0LWNAY2xvdWQtYyIKfQ==",
+      "op": {
+        "op": "remove",
+        "name": "two"
+      },
+      "result": null,
+      "output": "ewogICJvbmUiOiAiY2xvdWRpbmFyeTovLzExMTExMTExMTExMTExMTpkdW1teS1zZWNyZXQtYUBjbG91ZC1hIiwKICAiX19kZWZhdWx0X18iOiAib25lIiwKICAidGhyZWUiOiAiY2xvdWRpbmFyeTovLzMzMzMzMzMzMzMzMzMzMzpkdW1teS1zZWNyZXQtY0BjbG91ZC1jIgp9",
+      "mode": "0o600"
+    },
+    {
+      "name": "only entry removed",
+      "input": "eyJhIjogImNsb3VkaW5hcnk6Ly8xMTExMTExMTExMTExMTE6ZHVtbXktc2VjcmV0LWFAY2xvdWQtYSJ9",
+      "op": {
+        "op": "remove",
+        "name": "a"
+      },
+      "result": null,
+      "output": "e30=",
+      "mode": "0o600"
+    },
+    {
+      "name": "special characters, rewrite",
+      "input": "eyJhbXAmPGx0Pi9zbCI6ICJhJmI8Yz5kL2UiLCAicXVvdGVcImJhY2tcXCI6ICJ0YWJcdGhlcmVcbm5sXHJcYlxmIiwgImNhZsOpIjogImNhZlx1MDBFOSBcdTAwZTkgw6kiLCAiZW1vamnwn5iAIjogIvCfmIAgXHVkODNkXHVkZTAwIiwgImRlbCI6ICJ/IiwgImN0bCI6ICJcdTAwMDFcdTAwMWYiLCAic2xhc2giOiAiXC9wYXRoXC94IiwgImhleCI6ICJcdTAwRkZcdTIwQUNcdUZGRkYifQ==",
+      "op": {
+        "op": "rewrite"
+      },
+      "result": null,
+      "output": "ewogICJhbXAmPGx0Pi9zbCI6ICJhJmI8Yz5kL2UiLAogICJxdW90ZVwiYmFja1xcIjogInRhYlx0aGVyZVxubmxcclxiXGYiLAogICJjYWZcdTAwZTkiOiAiY2FmXHUwMGU5IFx1MDBlOSBcdTAwZTkiLAogICJlbW9qaVx1ZDgzZFx1ZGUwMCI6ICJcdWQ4M2RcdWRlMDAgXHVkODNkXHVkZTAwIiwKICAiZGVsIjogIlx1MDA3ZiIsCiAgImN0bCI6ICJcdTAwMDFcdTAwMWYiLAogICJzbGFzaCI6ICIvcGF0aC94IiwKICAiaGV4IjogIlx1MDBmZlx1MjBhY1x1ZmZmZiIKfQ==",
+      "mode": "0o600"
+    },
+    {
+      "name": "special characters, set special value",
+      "input": "ewogICJvbmUiOiAiY2xvdWRpbmFyeTovLzExMTExMTExMTExMTExMTpkdW1teS1zZWNyZXQtYUBjbG91ZC1hIiwKICAiX19kZWZhdWx0X18iOiAib25lIiwKICAidHdvIjogImNsb3VkaW5hcnk6Ly8yMjIyMjIyMjIyMjIyMjI6ZHVtbXktc2VjcmV0LWJAY2xvdWQtYiIsCiAgInRocmVlIjogImNsb3VkaW5hcnk6Ly8zMzMzMzMzMzMzMzMzMzM6ZHVtbXktc2VjcmV0LWNAY2xvdWQtYyIKfQ==",
+      "op": {
+        "op": "set",
+        "name": "s&<>/\u00e9\ud83d\ude00\u007f",
+        "address": "cloudinary://555:x&y<z>/q\"uote\\back\ttab\nnl\u00e9\ud83d\ude00\u007f\u0001@cloud-s?a=1&b=<2>"
+      },
+      "result": null,
+      "output": "ewogICJvbmUiOiAiY2xvdWRpbmFyeTovLzExMTExMTExMTExMTExMTpkdW1teS1zZWNyZXQtYUBjbG91ZC1hIiwKICAiX19kZWZhdWx0X18iOiAib25lIiwKICAidHdvIjogImNsb3VkaW5hcnk6Ly8yMjIyMjIyMjIyMjIyMjI6ZHVtbXktc2VjcmV0LWJAY2xvdWQtYiIsCiAgInRocmVlIjogImNsb3VkaW5hcnk6Ly8zMzMzMzMzMzMzMzMzMzM6ZHVtbXktc2VjcmV0LWNAY2xvdWQtYyIsCiAgInMmPD4vXHUwMGU5XHVkODNkXHVkZTAwXHUwMDdmIjogImNsb3VkaW5hcnk6Ly81NTU6eCZ5PHo+L3FcInVvdGVcXGJhY2tcdHRhYlxubmxcdTAwZTlcdWQ4M2RcdWRlMDBcdTAwN2ZcdTAwMDFAY2xvdWQtcz9hPTEmYj08Mj4iCn0=",
+      "mode": "0o600"
+    },
+    {
+      "name": "non-string values, rewrite",
+      "input": "eyJpIjogMSwgIm5lZ3plcm8iOiAtMCwgImYxIjogMS4wLCAiZjE1IjogMS41MCwgImUyIjogMUUyLCAiZTE2IjogMWUxNiwgImUxNSI6IDFlMTUsICJzbWFsbDQiOiAwLjAwMDEsICJzbWFsbDUiOiAwLjAwMDAxLCAiYmlnIjogMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwLCAicGkiOiAzLjE0MTU5MjY1MzU4OTc5MywgImluZiI6IDFlNDAwLCAibmluZiI6IC0xZTQwMCwgInVuZGVyIjogMWUtNDAwLCAibmVnZiI6IC0yLjVlLTcsICJuYW4iOiBOYU4sICJJbmYiOiBJbmZpbml0eSwgIk5JbmYiOiAtSW5maW5pdHksICJ0IjogdHJ1ZSwgImZsIjogZmFsc2UsICJuIjogbnVsbCwgIm5lc3RlZCI6IHsiYSI6IFsxLCB7ImIiOiBbXX0sIHt9XSwgImMiOiB7ImQiOiBudWxsLCAiZSI6ICJ4w6kifX0sICJhcnIiOiBbW10sIFtbMV1dLCAicyJdLCAiZW1wdHlvYmoiOiB7fSwgImVtcHR5YXJyIjogW10sICJhZGRyIjogImNsb3VkaW5hcnk6Ly8xMTExMTExMTExMTExMTE6ZHVtbXktc2VjcmV0LWFAY2xvdWQtYSJ9",
+      "op": {
+        "op": "rewrite"
+      },
+      "result": null,
+      "output": "ewogICJpIjogMSwKICAibmVnemVybyI6IDAsCiAgImYxIjogMS4wLAogICJmMTUiOiAxLjUsCiAgImUyIjogMTAwLjAsCiAgImUxNiI6IDFlKzE2LAogICJlMTUiOiAxMDAwMDAwMDAwMDAwMDAwLjAsCiAgInNtYWxsNCI6IDAuMDAwMSwKICAic21hbGw1IjogMWUtMDUsCiAgImJpZyI6IDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MCwKICAicGkiOiAzLjE0MTU5MjY1MzU4OTc5MywKICAiaW5mIjogSW5maW5pdHksCiAgIm5pbmYiOiAtSW5maW5pdHksCiAgInVuZGVyIjogMC4wLAogICJuZWdmIjogLTIuNWUtMDcsCiAgIm5hbiI6IE5hTiwKICAiSW5mIjogSW5maW5pdHksCiAgIk5JbmYiOiAtSW5maW5pdHksCiAgInQiOiB0cnVlLAogICJmbCI6IGZhbHNlLAogICJuIjogbnVsbCwKICAibmVzdGVkIjogewogICAgImEiOiBbCiAgICAgIDEsCiAgICAgIHsKICAgICAgICAiYiI6IFtdCiAgICAgIH0sCiAgICAgIHt9CiAgICBdLAogICAgImMiOiB7CiAgICAgICJkIjogbnVsbCwKICAgICAgImUiOiAieFx1MDBlOSIKICAgIH0KICB9LAogICJhcnIiOiBbCiAgICBbXSwKICAgIFsKICAgICAgWwogICAgICAgIDEKICAgICAgXQogICAgXSwKICAgICJzIgogIF0sCiAgImVtcHR5b2JqIjoge30sCiAgImVtcHR5YXJyIjogW10sCiAgImFkZHIiOiAiY2xvdWRpbmFyeTovLzExMTExMTExMTExMTExMTpkdW1teS1zZWNyZXQtYUBjbG91ZC1hIgp9",
+      "mode": "0o600"
+    },
+    {
+      "name": "non-string values, set one",
+      "input": "eyJpIjogMSwgIm5lZ3plcm8iOiAtMCwgImYxIjogMS4wLCAiZjE1IjogMS41MCwgImUyIjogMUUyLCAiZTE2IjogMWUxNiwgImUxNSI6IDFlMTUsICJzbWFsbDQiOiAwLjAwMDEsICJzbWFsbDUiOiAwLjAwMDAxLCAiYmlnIjogMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwLCAicGkiOiAzLjE0MTU5MjY1MzU4OTc5MywgImluZiI6IDFlNDAwLCAibmluZiI6IC0xZTQwMCwgInVuZGVyIjogMWUtNDAwLCAibmVnZiI6IC0yLjVlLTcsICJuYW4iOiBOYU4sICJJbmYiOiBJbmZpbml0eSwgIk5JbmYiOiAtSW5maW5pdHksICJ0IjogdHJ1ZSwgImZsIjogZmFsc2UsICJuIjogbnVsbCwgIm5lc3RlZCI6IHsiYSI6IFsxLCB7ImIiOiBbXX0sIHt9XSwgImMiOiB7ImQiOiBudWxsLCAiZSI6ICJ4w6kifX0sICJhcnIiOiBbW10sIFtbMV1dLCAicyJdLCAiZW1wdHlvYmoiOiB7fSwgImVtcHR5YXJyIjogW10sICJhZGRyIjogImNsb3VkaW5hcnk6Ly8xMTExMTExMTExMTExMTE6ZHVtbXktc2VjcmV0LWFAY2xvdWQtYSJ9",
+      "op": {
+        "op": "set",
+        "name": "addr",
+        "address": "cloudinary://222222222222222:dummy-secret-b@cloud-b"
+      },
+      "result": null,
+      "output": "ewogICJpIjogMSwKICAibmVnemVybyI6IDAsCiAgImYxIjogMS4wLAogICJmMTUiOiAxLjUsCiAgImUyIjogMTAwLjAsCiAgImUxNiI6IDFlKzE2LAogICJlMTUiOiAxMDAwMDAwMDAwMDAwMDAwLjAsCiAgInNtYWxsNCI6IDAuMDAwMSwKICAic21hbGw1IjogMWUtMDUsCiAgImJpZyI6IDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MCwKICAicGkiOiAzLjE0MTU5MjY1MzU4OTc5MywKICAiaW5mIjogSW5maW5pdHksCiAgIm5pbmYiOiAtSW5maW5pdHksCiAgInVuZGVyIjogMC4wLAogICJuZWdmIjogLTIuNWUtMDcsCiAgIm5hbiI6IE5hTiwKICAiSW5mIjogSW5maW5pdHksCiAgIk5JbmYiOiAtSW5maW5pdHksCiAgInQiOiB0cnVlLAogICJmbCI6IGZhbHNlLAogICJuIjogbnVsbCwKICAibmVzdGVkIjogewogICAgImEiOiBbCiAgICAgIDEsCiAgICAgIHsKICAgICAgICAiYiI6IFtdCiAgICAgIH0sCiAgICAgIHt9CiAgICBdLAogICAgImMiOiB7CiAgICAgICJkIjogbnVsbCwKICAgICAgImUiOiAieFx1MDBlOSIKICAgIH0KICB9LAogICJhcnIiOiBbCiAgICBbXSwKICAgIFsKICAgICAgWwogICAgICAgIDEKICAgICAgXQogICAgXSwKICAgICJzIgogIF0sCiAgImVtcHR5b2JqIjoge30sCiAgImVtcHR5YXJyIjogW10sCiAgImFkZHIiOiAiY2xvdWRpbmFyeTovLzIyMjIyMjIyMjIyMjIyMjpkdW1teS1zZWNyZXQtYkBjbG91ZC1iIgp9",
+      "mode": "0o600"
+    },
+    {
+      "name": "duplicate keys",
+      "input": "eyJhIjogImNsb3VkaW5hcnk6Ly8xMTExMTExMTExMTExMTE6ZHVtbXktc2VjcmV0LWFAY2xvdWQtYSIsICJiIjogImNsb3VkaW5hcnk6Ly8yMjIyMjIyMjIyMjIyMjI6ZHVtbXktc2VjcmV0LWJAY2xvdWQtYiIsICJhIjogImNsb3VkaW5hcnk6Ly8zMzMzMzMzMzMzMzMzMzM6ZHVtbXktc2VjcmV0LWNAY2xvdWQtYyIsICJfX2RlZmF1bHRfXyI6ICJhIiwgIl9fZGVmYXVsdF9fIjogImIifQ==",
+      "op": {
+        "op": "rewrite"
+      },
+      "result": null,
+      "output": "ewogICJhIjogImNsb3VkaW5hcnk6Ly8zMzMzMzMzMzMzMzMzMzM6ZHVtbXktc2VjcmV0LWNAY2xvdWQtYyIsCiAgImIiOiAiY2xvdWRpbmFyeTovLzIyMjIyMjIyMjIyMjIyMjpkdW1teS1zZWNyZXQtYkBjbG91ZC1iIiwKICAiX19kZWZhdWx0X18iOiAiYiIKfQ==",
+      "mode": "0o600"
+    },
+    {
+      "name": "nested duplicate keys",
+      "input": "eyJ4IjogeyJrIjogMSwgImoiOiAyLCAiayI6IDN9LCAieSI6ICJ2In0=",
+      "op": {
+        "op": "rewrite"
+      },
+      "result": null,
+      "output": "ewogICJ4IjogewogICAgImsiOiAzLAogICAgImoiOiAyCiAgfSwKICAieSI6ICJ2Igp9",
+      "mode": "0o600"
+    },
+    {
+      "name": "lone surrogates",
+      "input": "eyJsb1x1ZGMwMG5lIjogIlx1ZDgwMCIsICJzcGxpdCI6ICJcdWQ4M2RcdTAwNDEiLCAicmV2IjogIlx1ZGUwMFx1ZDgzZCJ9",
+      "op": {
+        "op": "rewrite"
+      },
+      "result": null,
+      "output": "ewogICJsb1x1ZGMwMG5lIjogIlx1ZDgwMCIsCiAgInNwbGl0IjogIlx1ZDgzZEEiLAogICJyZXYiOiAiXHVkZTAwXHVkODNkIgp9",
+      "mode": "0o600"
+    },
+    {
+      "name": "compact input, set",
+      "input": "eyJhIjoiY2xvdWRpbmFyeTovLzExMTExMTExMTExMTExMTpkdW1teS1zZWNyZXQtYUBjbG91ZC1hIiwiX19kZWZhdWx0X18iOiJhIn0=",
+      "op": {
+        "op": "set",
+        "name": "b",
+        "address": "cloudinary://222222222222222:dummy-secret-b@cloud-b"
+      },
+      "result": null,
+      "output": "ewogICJhIjogImNsb3VkaW5hcnk6Ly8xMTExMTExMTExMTExMTE6ZHVtbXktc2VjcmV0LWFAY2xvdWQtYSIsCiAgIl9fZGVmYXVsdF9fIjogImEiLAogICJiIjogImNsb3VkaW5hcnk6Ly8yMjIyMjIyMjIyMjIyMjI6ZHVtbXktc2VjcmV0LWJAY2xvdWQtYiIKfQ==",
+      "mode": "0o600"
+    },
+    {
+      "name": "set default, none stored",
+      "input": "eyJhIjogImNsb3VkaW5hcnk6Ly8xMTExMTExMTExMTExMTE6ZHVtbXktc2VjcmV0LWFAY2xvdWQtYSIsICJiIjogImNsb3VkaW5hcnk6Ly8yMjIyMjIyMjIyMjIyMjI6ZHVtbXktc2VjcmV0LWJAY2xvdWQtYiJ9",
+      "op": {
+        "op": "setDefault",
+        "name": "b"
+      },
+      "result": null,
+      "output": "ewogICJhIjogImNsb3VkaW5hcnk6Ly8xMTExMTExMTExMTExMTE6ZHVtbXktc2VjcmV0LWFAY2xvdWQtYSIsCiAgImIiOiAiY2xvdWRpbmFyeTovLzIyMjIyMjIyMjIyMjIyMjpkdW1teS1zZWNyZXQtYkBjbG91ZC1iIiwKICAiX19kZWZhdWx0X18iOiAiYiIKfQ==",
+      "mode": "0o600"
+    },
+    {
+      "name": "set default, stored in the middle",
+      "input": "ewogICJvbmUiOiAiY2xvdWRpbmFyeTovLzExMTExMTExMTExMTExMTpkdW1teS1zZWNyZXQtYUBjbG91ZC1hIiwKICAiX19kZWZhdWx0X18iOiAib25lIiwKICAidHdvIjogImNsb3VkaW5hcnk6Ly8yMjIyMjIyMjIyMjIyMjI6ZHVtbXktc2VjcmV0LWJAY2xvdWQtYiIsCiAgInRocmVlIjogImNsb3VkaW5hcnk6Ly8zMzMzMzMzMzMzMzMzMzM6ZHVtbXktc2VjcmV0LWNAY2xvdWQtYyIKfQ==",
+      "op": {
+        "op": "setDefault",
+        "name": "three"
+      },
+      "result": null,
+      "output": "ewogICJvbmUiOiAiY2xvdWRpbmFyeTovLzExMTExMTExMTExMTExMTpkdW1teS1zZWNyZXQtYUBjbG91ZC1hIiwKICAiX19kZWZhdWx0X18iOiAidGhyZWUiLAogICJ0d28iOiAiY2xvdWRpbmFyeTovLzIyMjIyMjIyMjIyMjIyMjpkdW1teS1zZWNyZXQtYkBjbG91ZC1iIiwKICAidGhyZWUiOiAiY2xvdWRpbmFyeTovLzMzMzMzMzMzMzMzMzMzMzpkdW1teS1zZWNyZXQtY0BjbG91ZC1jIgp9",
+      "mode": "0o600"
+    },
+    {
+      "name": "set default, stored one dangling",
+      "input": "eyJfX2RlZmF1bHRfXyI6ICJnb25lIiwgImEiOiAiY2xvdWRpbmFyeTovLzExMTExMTExMTExMTExMTpkdW1teS1zZWNyZXQtYUBjbG91ZC1hIiwgImIiOiAiY2xvdWRpbmFyeTovLzIyMjIyMjIyMjIyMjIyMjpkdW1teS1zZWNyZXQtYkBjbG91ZC1iIn0=",
+      "op": {
+        "op": "setDefault",
+        "name": "a"
+      },
+      "result": null,
+      "output": "ewogICJhIjogImNsb3VkaW5hcnk6Ly8xMTExMTExMTExMTExMTE6ZHVtbXktc2VjcmV0LWFAY2xvdWQtYSIsCiAgImIiOiAiY2xvdWRpbmFyeTovLzIyMjIyMjIyMjIyMjIyMjpkdW1teS1zZWNyZXQtYkBjbG91ZC1iIiwKICAiX19kZWZhdWx0X18iOiAiYSIKfQ==",
+      "mode": "0o600"
+    },
+    {
+      "name": "clear default",
+      "input": "ewogICJvbmUiOiAiY2xvdWRpbmFyeTovLzExMTExMTExMTExMTExMTpkdW1teS1zZWNyZXQtYUBjbG91ZC1hIiwKICAiX19kZWZhdWx0X18iOiAib25lIiwKICAidHdvIjogImNsb3VkaW5hcnk6Ly8yMjIyMjIyMjIyMjIyMjI6ZHVtbXktc2VjcmV0LWJAY2xvdWQtYiIsCiAgInRocmVlIjogImNsb3VkaW5hcnk6Ly8zMzMzMzMzMzMzMzMzMzM6ZHVtbXktc2VjcmV0LWNAY2xvdWQtYyIKfQ==",
+      "op": {
+        "op": "clearDefault"
+      },
+      "result": null,
+      "output": "ewogICJvbmUiOiAiY2xvdWRpbmFyeTovLzExMTExMTExMTExMTExMTpkdW1teS1zZWNyZXQtYUBjbG91ZC1hIiwKICAidHdvIjogImNsb3VkaW5hcnk6Ly8yMjIyMjIyMjIyMjIyMjI6ZHVtbXktc2VjcmV0LWJAY2xvdWQtYiIsCiAgInRocmVlIjogImNsb3VkaW5hcnk6Ly8zMzMzMzMzMzMzMzMzMzM6ZHVtbXktc2VjcmV0LWNAY2xvdWQtYyIKfQ==",
+      "mode": "0o600"
+    },
+    {
+      "name": "save first, environment empty",
+      "input": null,
+      "op": {
+        "op": "save",
+        "name": "first",
+        "address": "cloudinary://111111111111111:dummy-secret-a@cloud-a",
+        "setDefault": false,
+        "env": false
+      },
+      "result": "made",
+      "output": "ewogICJmaXJzdCI6ICJjbG91ZGluYXJ5Oi8vMTExMTExMTExMTExMTExOmR1bW15LXNlY3JldC1hQGNsb3VkLWEiLAogICJfX2RlZmF1bHRfXyI6ICJmaXJzdCIKfQ==",
+      "mode": "0o600"
+    },
+    {
+      "name": "save first, environment configured",
+      "input": null,
+      "op": {
+        "op": "save",
+        "name": "first",
+        "address": "cloudinary://111111111111111:dummy-secret-a@cloud-a",
+        "setDefault": false,
+        "env": true
+      },
+      "result": "no",
+      "output": "ewogICJmaXJzdCI6ICJjbG91ZGluYXJ5Oi8vMTExMTExMTExMTExMTExOmR1bW15LXNlY3JldC1hQGNsb3VkLWEiCn0=",
+      "mode": "0o600"
+    },
+    {
+      "name": "save first, empty file",
+      "input": "",
+      "op": {
+        "op": "save",
+        "name": "first",
+        "address": "cloudinary://111111111111111:dummy-secret-a@cloud-a",
+        "setDefault": false,
+        "env": false
+      },
+      "result": "made",
+      "output": "ewogICJmaXJzdCI6ICJjbG91ZGluYXJ5Oi8vMTExMTExMTExMTExMTExOmR1bW15LXNlY3JldC1hQGNsb3VkLWEiLAogICJfX2RlZmF1bHRfXyI6ICJmaXJzdCIKfQ==",
+      "mode": "0o600"
+    },
+    {
+      "name": "save second",
+      "input": "eyJhIjogImNsb3VkaW5hcnk6Ly8xMTExMTExMTExMTExMTE6ZHVtbXktc2VjcmV0LWFAY2xvdWQtYSJ9",
+      "op": {
+        "op": "save",
+        "name": "b",
+        "address": "cloudinary://222222222222222:dummy-secret-b@cloud-b",
+        "setDefault": false,
+        "env": false
+      },
+      "result": "no",
+      "output": "ewogICJhIjogImNsb3VkaW5hcnk6Ly8xMTExMTExMTExMTExMTE6ZHVtbXktc2VjcmV0LWFAY2xvdWQtYSIsCiAgImIiOiAiY2xvdWRpbmFyeTovLzIyMjIyMjIyMjIyMjIyMjpkdW1teS1zZWNyZXQtYkBjbG91ZC1iIgp9",
+      "mode": "0o600"
+    },
+    {
+      "name": "save second with set default",
+      "input": "eyJhIjogImNsb3VkaW5hcnk6Ly8xMTExMTExMTExMTExMTE6ZHVtbXktc2VjcmV0LWFAY2xvdWQtYSIsICJfX2RlZmF1bHRfXyI6ICJhIn0=",
+      "op": {
+        "op": "save",
+        "name": "b",
+        "address": "cloudinary://222222222222222:dummy-secret-b@cloud-b",
+        "setDefault": true,
+        "env": false
+      },
+      "result": "made",
+      "output": "ewogICJhIjogImNsb3VkaW5hcnk6Ly8xMTExMTExMTExMTExMTE6ZHVtbXktc2VjcmV0LWFAY2xvdWQtYSIsCiAgIl9fZGVmYXVsdF9fIjogImIiLAogICJiIjogImNsb3VkaW5hcnk6Ly8yMjIyMjIyMjIyMjIyMjI6ZHVtbXktc2VjcmV0LWJAY2xvdWQtYiIKfQ==",
+      "mode": "0o600"
+    },
+    {
+      "name": "save the default again",
+      "input": "ewogICJvbmUiOiAiY2xvdWRpbmFyeTovLzExMTExMTExMTExMTExMTpkdW1teS1zZWNyZXQtYUBjbG91ZC1hIiwKICAiX19kZWZhdWx0X18iOiAib25lIiwKICAidHdvIjogImNsb3VkaW5hcnk6Ly8yMjIyMjIyMjIyMjIyMjI6ZHVtbXktc2VjcmV0LWJAY2xvdWQtYiIsCiAgInRocmVlIjogImNsb3VkaW5hcnk6Ly8zMzMzMzMzMzMzMzMzMzM6ZHVtbXktc2VjcmV0LWNAY2xvdWQtYyIKfQ==",
+      "op": {
+        "op": "save",
+        "name": "one",
+        "address": "cloudinary://444444444444444:dummy-secret-d@cloud-d",
+        "setDefault": true,
+        "env": false
+      },
+      "result": "already",
+      "output": "ewogICJvbmUiOiAiY2xvdWRpbmFyeTovLzQ0NDQ0NDQ0NDQ0NDQ0NDpkdW1teS1zZWNyZXQtZEBjbG91ZC1kIiwKICAiX19kZWZhdWx0X18iOiAib25lIiwKICAidHdvIjogImNsb3VkaW5hcnk6Ly8yMjIyMjIyMjIyMjIyMjI6ZHVtbXktc2VjcmV0LWJAY2xvdWQtYiIsCiAgInRocmVlIjogImNsb3VkaW5hcnk6Ly8zMzMzMzMzMzMzMzMzMzM6ZHVtbXktc2VjcmV0LWNAY2xvdWQtYyIKfQ==",
+      "mode": "0o600"
+    },
+    {
+      "name": "save replacing the only one, no default",
+      "input": "eyJhIjogImNsb3VkaW5hcnk6Ly8xMTExMTExMTExMTExMTE6ZHVtbXktc2VjcmV0LWFAY2xvdWQtYSJ9",
+      "op": {
+        "op": "save",
+        "name": "a",
+        "address": "cloudinary://222222222222222:dummy-secret-b@cloud-b",
+        "setDefault": false,
+        "env": false
+      },
+      "result": "made",
+      "output": "ewogICJhIjogImNsb3VkaW5hcnk6Ly8yMjIyMjIyMjIyMjIyMjI6ZHVtbXktc2VjcmV0LWJAY2xvdWQtYiIsCiAgIl9fZGVmYXVsdF9fIjogImEiCn0=",
+      "mode": "0o600"
+    },
+    {
+      "name": "save next to a reserved key",
+      "input": "eyJfX2NsZF9tZXRhX18iOiAibSJ9",
+      "op": {
+        "op": "save",
+        "name": "a",
+        "address": "cloudinary://111111111111111:dummy-secret-a@cloud-a",
+        "setDefault": false,
+        "env": false
+      },
+      "result": "no",
+      "output": "ewogICJfX2NsZF9tZXRhX18iOiAibSIsCiAgImEiOiAiY2xvdWRpbmFyeTovLzExMTExMTExMTExMTExMTpkdW1teS1zZWNyZXQtYUBjbG91ZC1hIgp9",
+      "mode": "0o600"
+    },
+    {
+      "name": "save the name a dangling default names",
+      "input": "eyJ4IjogImNsb3VkaW5hcnk6Ly8xMTExMTExMTExMTExMTE6ZHVtbXktc2VjcmV0LWFAY2xvdWQtYSIsICJfX2RlZmF1bHRfXyI6ICJhIiwgInkiOiAiY2xvdWRpbmFyeTovLzIyMjIyMjIyMjIyMjIyMjpkdW1teS1zZWNyZXQtYkBjbG91ZC1iIn0=",
+      "op": {
+        "op": "save",
+        "name": "a",
+        "address": "cloudinary://333333333333333:dummy-secret-c@cloud-c",
+        "setDefault": false,
+        "env": false
+      },
+      "result": "no",
+      "output": "ewogICJ4IjogImNsb3VkaW5hcnk6Ly8xMTExMTExMTExMTExMTE6ZHVtbXktc2VjcmV0LWFAY2xvdWQtYSIsCiAgInkiOiAiY2xvdWRpbmFyeTovLzIyMjIyMjIyMjIyMjIyMjpkdW1teS1zZWNyZXQtYkBjbG91ZC1iIiwKICAiYSI6ICJjbG91ZGluYXJ5Oi8vMzMzMzMzMzMzMzMzMzMzOmR1bW15LXNlY3JldC1jQGNsb3VkLWMiCn0=",
+      "mode": "0o600"
+    },
+    {
+      "name": "remove the default, lone survivor",
+      "input": "eyJhIjogImNsb3VkaW5hcnk6Ly8xMTExMTExMTExMTExMTE6ZHVtbXktc2VjcmV0LWFAY2xvdWQtYSIsICJfX2RlZmF1bHRfXyI6ICJhIiwgImIiOiAiY2xvdWRpbmFyeTovLzIyMjIyMjIyMjIyMjIyMjpkdW1teS1zZWNyZXQtYkBjbG91ZC1iIn0=",
+      "op": {
+        "op": "removeConfig",
+        "name": "a",
+        "env": false
+      },
+      "result": true,
+      "output": "ewogICJiIjogImNsb3VkaW5hcnk6Ly8yMjIyMjIyMjIyMjIyMjI6ZHVtbXktc2VjcmV0LWJAY2xvdWQtYiIsCiAgIl9fZGVmYXVsdF9fIjogImIiCn0=",
+      "mode": "0o600"
+    },
+    {
+      "name": "remove the default, lone survivor, environment configured",
+      "input": "eyJhIjogImNsb3VkaW5hcnk6Ly8xMTExMTExMTExMTExMTE6ZHVtbXktc2VjcmV0LWFAY2xvdWQtYSIsICJfX2RlZmF1bHRfXyI6ICJhIiwgImIiOiAiY2xvdWRpbmFyeTovLzIyMjIyMjIyMjIyMjIyMjpkdW1teS1zZWNyZXQtYkBjbG91ZC1iIn0=",
+      "op": {
+        "op": "removeConfig",
+        "name": "a",
+        "env": true
+      },
+      "result": true,
+      "output": "ewogICJiIjogImNsb3VkaW5hcnk6Ly8yMjIyMjIyMjIyMjIyMjI6ZHVtbXktc2VjcmV0LWJAY2xvdWQtYiIKfQ==",
+      "mode": "0o600"
+    },
+    {
+      "name": "remove the default, two survivors",
+      "input": "ewogICJvbmUiOiAiY2xvdWRpbmFyeTovLzExMTExMTExMTExMTExMTpkdW1teS1zZWNyZXQtYUBjbG91ZC1hIiwKICAiX19kZWZhdWx0X18iOiAib25lIiwKICAidHdvIjogImNsb3VkaW5hcnk6Ly8yMjIyMjIyMjIyMjIyMjI6ZHVtbXktc2VjcmV0LWJAY2xvdWQtYiIsCiAgInRocmVlIjogImNsb3VkaW5hcnk6Ly8zMzMzMzMzMzMzMzMzMzM6ZHVtbXktc2VjcmV0LWNAY2xvdWQtYyIKfQ==",
+      "op": {
+        "op": "removeConfig",
+        "name": "one",
+        "env": false
+      },
+      "result": true,
+      "output": "ewogICJ0d28iOiAiY2xvdWRpbmFyeTovLzIyMjIyMjIyMjIyMjIyMjpkdW1teS1zZWNyZXQtYkBjbG91ZC1iIiwKICAidGhyZWUiOiAiY2xvdWRpbmFyeTovLzMzMzMzMzMzMzMzMzMzMzpkdW1teS1zZWNyZXQtY0BjbG91ZC1jIgp9",
+      "mode": "0o600"
+    },
+    {
+      "name": "remove one that is not the default",
+      "input": "ewogICJvbmUiOiAiY2xvdWRpbmFyeTovLzExMTExMTExMTExMTExMTpkdW1teS1zZWNyZXQtYUBjbG91ZC1hIiwKICAiX19kZWZhdWx0X18iOiAib25lIiwKICAidHdvIjogImNsb3VkaW5hcnk6Ly8yMjIyMjIyMjIyMjIyMjI6ZHVtbXktc2VjcmV0LWJAY2xvdWQtYiIsCiAgInRocmVlIjogImNsb3VkaW5hcnk6Ly8zMzMzMzMzMzMzMzMzMzM6ZHVtbXktc2VjcmV0LWNAY2xvdWQtYyIKfQ==",
+      "op": {
+        "op": "removeConfig",
+        "name": "three",
+        "env": false
+      },
+      "result": true,
+      "output": "ewogICJvbmUiOiAiY2xvdWRpbmFyeTovLzExMTExMTExMTExMTExMTpkdW1teS1zZWNyZXQtYUBjbG91ZC1hIiwKICAiX19kZWZhdWx0X18iOiAib25lIiwKICAidHdvIjogImNsb3VkaW5hcnk6Ly8yMjIyMjIyMjIyMjIyMjI6ZHVtbXktc2VjcmV0LWJAY2xvdWQtYiIKfQ==",
+      "mode": "0o600"
+    },
+    {
+      "name": "remove one that is not there",
+      "input": "ewogICJvbmUiOiAiY2xvdWRpbmFyeTovLzExMTExMTExMTExMTExMTpkdW1teS1zZWNyZXQtYUBjbG91ZC1hIiwKICAiX19kZWZhdWx0X18iOiAib25lIiwKICAidHdvIjogImNsb3VkaW5hcnk6Ly8yMjIyMjIyMjIyMjIyMjI6ZHVtbXktc2VjcmV0LWJAY2xvdWQtYiIsCiAgInRocmVlIjogImNsb3VkaW5hcnk6Ly8zMzMzMzMzMzMzMzMzMzM6ZHVtbXktc2VjcmV0LWNAY2xvdWQtYyIKfQ==",
+      "op": {
+        "op": "removeConfig",
+        "name": "nope",
+        "env": false
+      },
+      "result": false,
+      "output": "ewogICJvbmUiOiAiY2xvdWRpbmFyeTovLzExMTExMTExMTExMTExMTpkdW1teS1zZWNyZXQtYUBjbG91ZC1hIiwKICAiX19kZWZhdWx0X18iOiAib25lIiwKICAidHdvIjogImNsb3VkaW5hcnk6Ly8yMjIyMjIyMjIyMjIyMjI6ZHVtbXktc2VjcmV0LWJAY2xvdWQtYiIsCiAgInRocmVlIjogImNsb3VkaW5hcnk6Ly8zMzMzMzMzMzMzMzMzMzM6ZHVtbXktc2VjcmV0LWNAY2xvdWQtYyIKfQ==",
+      "mode": "0o644"
+    },
+    {
+      "name": "save with set default, default null",
+      "input": "eyJhIjogImNsb3VkaW5hcnk6Ly8xMTExMTExMTExMTExMTE6ZHVtbXktc2VjcmV0LWFAY2xvdWQtYSIsICJfX2RlZmF1bHRfXyI6IG51bGwsICJiIjogImNsb3VkaW5hcnk6Ly8yMjIyMjIyMjIyMjIyMjI6ZHVtbXktc2VjcmV0LWJAY2xvdWQtYiJ9",
+      "op": {
+        "op": "save",
+        "name": "c",
+        "address": "cloudinary://333333333333333:dummy-secret-c@cloud-c",
+        "setDefault": true,
+        "env": false
+      },
+      "result": "made",
+      "output": "ewogICJhIjogImNsb3VkaW5hcnk6Ly8xMTExMTExMTExMTExMTE6ZHVtbXktc2VjcmV0LWFAY2xvdWQtYSIsCiAgIl9fZGVmYXVsdF9fIjogImMiLAogICJiIjogImNsb3VkaW5hcnk6Ly8yMjIyMjIyMjIyMjIyMjI6ZHVtbXktc2VjcmV0LWJAY2xvdWQtYiIsCiAgImMiOiAiY2xvdWRpbmFyeTovLzMzMzMzMzMzMzMzMzMzMzpkdW1teS1zZWNyZXQtY0BjbG91ZC1jIgp9",
+      "mode": "0o600"
+    },
+    {
+      "name": "set default, stored null",
+      "input": "eyJhIjogImNsb3VkaW5hcnk6Ly8xMTExMTExMTExMTExMTE6ZHVtbXktc2VjcmV0LWFAY2xvdWQtYSIsICJfX2RlZmF1bHRfXyI6IG51bGwsICJiIjogImNsb3VkaW5hcnk6Ly8yMjIyMjIyMjIyMjIyMjI6ZHVtbXktc2VjcmV0LWJAY2xvdWQtYiJ9",
+      "op": {
+        "op": "setDefault",
+        "name": "b"
+      },
+      "result": null,
+      "output": "ewogICJhIjogImNsb3VkaW5hcnk6Ly8xMTExMTExMTExMTExMTE6ZHVtbXktc2VjcmV0LWFAY2xvdWQtYSIsCiAgIl9fZGVmYXVsdF9fIjogImIiLAogICJiIjogImNsb3VkaW5hcnk6Ly8yMjIyMjIyMjIyMjIyMjI6ZHVtbXktc2VjcmV0LWJAY2xvdWQtYiIKfQ==",
+      "mode": "0o600"
+    },
+    {
+      "name": "clear default, reserved-looking name",
+      "input": "eyJfX3hfXyI6ICJjbG91ZGluYXJ5Oi8vMTExMTExMTExMTExMTExOmR1bW15LXNlY3JldC1hQGNsb3VkLWEiLCAiX19kZWZhdWx0X18iOiAiX194X18iLCAiYiI6ICJjbG91ZGluYXJ5Oi8vMjIyMjIyMjIyMjIyMjIyOmR1bW15LXNlY3JldC1iQGNsb3VkLWIifQ==",
+      "op": {
+        "op": "clearDefault"
+      },
+      "result": null,
+      "output": "ewogICJfX3hfXyI6ICJjbG91ZGluYXJ5Oi8vMTExMTExMTExMTExMTExOmR1bW15LXNlY3JldC1hQGNsb3VkLWEiLAogICJiIjogImNsb3VkaW5hcnk6Ly8yMjIyMjIyMjIyMjIyMjI6ZHVtbXktc2VjcmV0LWJAY2xvdWQtYiIKfQ==",
+      "mode": "0o600"
+    },
+    {
+      "name": "clear default, dangling",
+      "input": "eyJhIjogImNsb3VkaW5hcnk6Ly8xMTExMTExMTExMTExMTE6ZHVtbXktc2VjcmV0LWFAY2xvdWQtYSIsICJfX2RlZmF1bHRfXyI6ICJnb25lIiwgImIiOiAiY2xvdWRpbmFyeTovLzIyMjIyMjIyMjIyMjIyMjpkdW1teS1zZWNyZXQtYkBjbG91ZC1iIn0=",
+      "op": {
+        "op": "clearDefault"
+      },
+      "result": null,
+      "output": "ewogICJhIjogImNsb3VkaW5hcnk6Ly8xMTExMTExMTExMTExMTE6ZHVtbXktc2VjcmV0LWFAY2xvdWQtYSIsCiAgImIiOiAiY2xvdWRpbmFyeTovLzIyMjIyMjIyMjIyMjIyMjpkdW1teS1zZWNyZXQtYkBjbG91ZC1iIgp9",
+      "mode": "0o600"
+    }
+  ]
+}

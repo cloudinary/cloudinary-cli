@@ -1,0 +1,21 @@
+{
+ "status": 400,
+ "headers": {
+  "Content-Type": "application/json; charset=UTF-8",
+  "X-Request-Id": "e0709a6d31ca1ef7b0bba5b60ac17b63"
+ },
+ "body": {
+  "error": {
+   "category": "user_error",
+   "code": "NT_00001",
+   "message": "exactly one of channel or batch_id must be supplied",
+   "details": {
+    "parameters": [
+     "channel",
+     "batch_id"
+    ]
+   },
+   "request_id": "e0709a6d31ca1ef7b0bba5b60ac17b63"
+  }
+ }
+}

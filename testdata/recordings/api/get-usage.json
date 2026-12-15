@@ -1,0 +1,6 @@
+{"plan":"Free","last_updated":"2026-11-17","date_requested":"2026-11-18T09:00:00Z",
+ "transformations":{"usage":10,"credits_usage":0.01},"objects":{"usage":12},
+ "bandwidth":{"usage":102400,"credits_usage":0.0},"storage":{"usage":2048576,"credits_usage":0.0},
+ "credits":{"usage":0.01,"limit":25.0,"used_percent":0.04},
+ "requests":3, "resources":12,"derived_resources":0,"media_limits":{"image_max_size_bytes":10485760},
+ "x_future_field":"été <&>"}

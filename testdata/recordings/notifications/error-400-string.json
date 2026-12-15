@@ -1,0 +1,8 @@
+{
+ "status": 400,
+ "headers": {
+  "Content-Type": "application/json; charset=UTF-8",
+  "X-Request-Id": "c9e9f7cea25d8918dfdd253695d80ef8"
+ },
+ "body": "visibility_timeout: provided parameter is not respecting minimum value constraint"
+}

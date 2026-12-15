@@ -1,0 +1,51 @@
+{
+ "exchanges": [
+  {
+   "sent": {
+    "receipt_handles": [
+     "handle-a-1",
+     "handle-a-2"
+    ]
+   },
+   "status": 200,
+   "body": {
+    "results": [
+     {
+      "receipt_handle": "handle-a-1",
+      "status": "expired"
+     },
+     {
+      "receipt_handle": "handle-a-2",
+      "status": "acked"
+     }
+    ]
+   }
+  },
+  {
+   "sent": {
+    "receipt_handles": [
+     "handle-a-2",
+     "not-a-handle!",
+     "handle-a-1"
+    ]
+   },
+   "status": 200,
+   "body": {
+    "results": [
+     {
+      "receipt_handle": "handle-a-2",
+      "status": "expired"
+     },
+     {
+      "receipt_handle": "not-a-handle!",
+      "status": "malformed"
+     },
+     {
+      "receipt_handle": "handle-a-1",
+      "status": "expired"
+     }
+    ]
+   }
+  }
+ ]
+}
