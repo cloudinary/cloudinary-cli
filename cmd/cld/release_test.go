@@ -1038,12 +1038,12 @@ func TestReleaseWorkflow(t *testing.T) {
 			envName = env[1]
 		}
 		// Secrets: the signing ones in sign, the tap's key in homebrew, the PyPI API token in
-		// pypi; nowhere else.
+		// pypi, the npm API token in npm; nowhere else.
 		secrets := regexp.MustCompile(`secrets\.(\w+)`).FindAllStringSubmatch(body, -1)
 		for _, sec := range secrets {
 			switch {
 			case job == "sign" && strings.HasPrefix(sec[1], "MACOS_"), job == "homebrew" && sec[1] == "HOMEBREW_TAP_APP_PRIVATE_KEY",
-				job == "pypi" && sec[1] == pypiTokenSecret:
+				job == "pypi" && sec[1] == pypiTokenSecret, job == "npm" && sec[1] == npmTokenSecret:
 			default:
 				t.Errorf("job %s reads secrets.%s", job, sec[1])
 			}

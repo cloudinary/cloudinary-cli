@@ -7,7 +7,7 @@
     environment:
       name: pypi
       url: https://pypi.org/project/cloudinary-cli/
-    # PyPI authenticates with an API token, the organisation secret PYPI_API_TOKEN, which only
+    # PyPI authenticates with an API token, the secret PYPI_API_TOKEN, which only
     # the publish step receives. No id-token: no trusted publishing, and no PEP 740
     # attestations, which PyPI accepts only from a trusted publisher (the build provenance of
     # every wheel is the attest job's).

@@ -399,6 +399,13 @@ jobs:
           mkdir -p "$RUNNER_TEMP/packages/npm-pack" "$RUNNER_TEMP/packages/pip"
           cp dist/pip/*.whl "$RUNNER_TEMP/packages/pip/"
           for d in dist/npm/*/; do npm pack --pack-destination "$RUNNER_TEMP/packages/npm-pack" "$d"; done
+      # Version 0.0.0 of the seven npm names, holding no binary, for the npm job to publish to a
+      # name npm does not have yet (test_npm.py, above, packs and runs them).
+      - name: Build and pack the npm placeholders
+        run: |
+          python3 packaging/npm/build_packages.py --placeholder --out dist/npm-placeholder
+          mkdir -p "$RUNNER_TEMP/packages/npm-placeholder"
+          for d in dist/npm-placeholder/*/; do npm pack --pack-destination "$RUNNER_TEMP/packages/npm-placeholder" "$d"; done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages
@@ -488,7 +495,7 @@ jobs:
     environment:
       name: pypi
       url: https://pypi.org/project/cloudinary-cli/
-    # PyPI authenticates with an API token, the organisation secret PYPI_API_TOKEN, which only
+    # PyPI authenticates with an API token, the secret PYPI_API_TOKEN, which only
     # the publish step receives. No id-token: no trusted publishing, and no PEP 740
     # attestations, which PyPI accepts only from a trusted publisher (the build provenance of
     # every wheel is the attest job's).
@@ -605,8 +612,12 @@ jobs:
     timeout-minutes: 20
     environment:
       name: npm
+    # npm authenticates with an API token, the secret SDK_NPM_AUTH_TOKEN, which only
+    # the two steps that run npm publish receive, as NODE_AUTH_TOKEN; npm reads it through a
+    # configuration file under $RUNNER_TEMP that names the variable, not the token. Every other
+    # npm and registry call is unauthenticated.
     permissions:
-      id-token: write # trusted publishing and provenance
+      id-token: write # npm provenance (signing only: npm authenticates with the token)
       contents: read # read the release: a draft is not visible with this token
     env:
       TAG: ${{ github.ref_name }}
@@ -623,7 +634,6 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24.22.3"
-          registry-url: "https://registry.npmjs.org"
           package-manager-cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -676,8 +686,103 @@ jobs:
             echo "the release's files are not the files this run built and attested: refusing to publish" >&2
             exit 1
           fi
-      - name: Publish, platform packages first, skipping versions already published
+      # npm makes the first version published under a name its latest, whatever --tag says. So
+      # for a pre-release, each of the seven names npm does not have yet first gets its 0.0.0
+      # placeholder from the packages job, published without --tag, and latest is never a
+      # pre-release. Absent means npm's 404 for the name and nothing else: any other answer, or
+      # none, stops the job before anything is published, because 0.0.0 published without --tag
+      # to a name that has a final release would move latest back to it. (A name that already
+      # has a 0.0.0 refuses it again.) A final release, or CLD_NPM_ALLOW_PRERELEASE_LATEST set to
+      # true, publishes no placeholder.
+      - name: Placeholders for the names npm does not have (pre-release only)
+        env:
+          NPM_REGISTRY: https://registry.npmjs.org
+          NODE_AUTH_TOKEN: ${{ secrets.SDK_NPM_AUTH_TOKEN }}
         run: |
+          set -euo pipefail
+          case "$TAG" in
+            *-*) ;;
+            *) echo "$TAG is a final release, which may be latest: no placeholder"; exit 0 ;;
+          esac
+          if [ "${ALLOW_PRERELEASE_LATEST:-}" = true ]; then
+            echo "CLD_NPM_ALLOW_PRERELEASE_LATEST is true (a pre-release may be latest): no placeholder"
+            exit 0
+          fi
+          manifest() {
+            tar -xOzf "$1" package/package.json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["name"], d["version"], "main" if "bin" in d else "platform")'
+          }
+          # One 0.0.0 placeholder for each name of this run's packages, no more; platform
+          # packages first, the main package (the one with a cld command) last.
+          want=()
+          for t in packages/npm-pack/*.tgz; do
+            m=$(manifest "$t")
+            want+=("${m%% *}")
+          done
+          have=()
+          order=()
+          names=()
+          main=""
+          for t in packages/npm-placeholder/*.tgz; do
+            m=$(manifest "$t")
+            read -r name version kind <<<"$m"
+            if [ "$version" != 0.0.0 ] || ! [[ "$name" =~ ^@[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*$ ]]; then
+              echo "$t is $name@$version, not a 0.0.0 placeholder of a scoped package" >&2
+              exit 1
+            fi
+            have+=("$name")
+            if [ "$kind" = main ]; then
+              if [ -n "$main" ]; then
+                echo "two main placeholders: $main and $t" >&2
+                exit 1
+              fi
+              main="$t"
+              mainname="$name"
+            else
+              order+=("$t")
+              names+=("$name")
+            fi
+          done
+          if [ -z "$main" ] || [ "$(printf '%s\n' "${have[@]}" | sort)" != "$(printf '%s\n' "${want[@]}" | sort)" ]; then
+            echo "the placeholders are not one for each of this run's packages: publishing none" >&2
+            exit 1
+          fi
+          order+=("$main")
+          names+=("$mainname")
+          # Every name's state before anything is published.
+          absent=()
+          for name in "${names[@]}"; do
+            if ! code=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 60 \
+              --header 'Accept: application/vnd.npm.install-v1+json' "$NPM_REGISTRY/${name/\//%2f}"); then
+              echo "$name: the registry could not be read: publishing no placeholder" >&2
+              exit 1
+            fi
+            case "$code" in
+              200) absent+=(no) ;;
+              404) absent+=(yes) ;;
+              *)
+                echo "$name: the registry answered HTTP $code, not the package or npm's 404: publishing no placeholder" >&2
+                exit 1
+                ;;
+            esac
+          done
+          npmrc="$RUNNER_TEMP/npm-publish.npmrc"
+          printf '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}\n' >"$npmrc"
+          i=0
+          for t in "${order[@]}"; do
+            if [ "${absent[$i]}" = yes ]; then
+              echo "${names[$i]} is not on npm: publishing its 0.0.0 placeholder, which becomes latest"
+              NPM_CONFIG_USERCONFIG="$npmrc" npm publish "$t" --provenance --access public
+            else
+              echo "${names[$i]} is on npm already: no placeholder"
+            fi
+            i=$((i + 1))
+          done
+      - name: Publish, platform packages first, skipping versions already published
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.SDK_NPM_AUTH_TOKEN }}
+        run: |
+          npmrc="$RUNNER_TEMP/npm-publish.npmrc"
+          printf '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}\n' >"$npmrc"
           case "$TAG" in *-*) dist_tag=next ;; *) dist_tag=latest ;; esac
           publish() {
             set -- $(tar -xOzf "$1" package/package.json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["name"], d["version"])') "$1"
@@ -690,7 +795,7 @@ jobs:
               fi
               echo "$1@$2 is already published with the same contents; skipped"
             else
-              npm publish "$3" --provenance --access public --tag "$dist_tag"
+              NPM_CONFIG_USERCONFIG="$npmrc" npm publish "$3" --provenance --access public --tag "$dist_tag"
             fi
           }
           main=""
