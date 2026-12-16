@@ -17,9 +17,6 @@ without its "v" (npm semver); a pre-release gets publishConfig.tag "next", so it
 published as `latest` by accident. Archives are checked against checksums.txt before they are
 read. The package name, repository and licence come from packaging/release.env.
 
---placeholder writes version 0.0.0 of the seven packages, holding no binary, for a person to
-publish once by hand so the names exist and `latest` never points at a pre-release.
-
 The output directory is replaced only when this script made it (a marker file inside). README.md
 becomes the main package's description, so the build is refused while it carries the internal
 banner, unless CLD_ALLOW_INTERNAL_README=1 (a rehearsal).
@@ -82,14 +79,6 @@ def publish_config(tag):
 # the marker is there (or the directory is empty), so it never removes a directory it did not make.
 MARKER = ".cld-npm-packages"
 
-PLACEHOLDER_LAUNCHER = """#!/usr/bin/env node
-// A placeholder: version 0.0.0 holds the package name and npm's `latest` dist-tag until the
-// first final release, so `npx %(main)s` does not run a pre-release.
-'use strict';
-process.stderr.write('%(main)s has no final release yet. For the pre-release: npx %(main)s@next\\n');
-process.exit(1);
-"""
-
 
 def prepare_out(out):
     """Empties out/ when this script made it, or makes it; refuses any other directory."""
@@ -103,34 +92,6 @@ def prepare_out(out):
     os.makedirs(out)
     with open(os.path.join(out, MARKER), "w") as f:
         f.write("made by packaging/npm/build_packages.py; replaced on the next run\n")
-
-
-def build_placeholder(out, params=None):
-    """Writes version 0.0.0 of the main package and the six platform packages, holding no
-    binary, for a person to publish once by hand."""
-    params = params or rf.load_params()
-    main = params["CLD_NPM_PACKAGE"]
-    prepare_out(out)
-    dirs = []
-    names = [platform_name(main, goos, goarch) for goos, goarch in rf.TARGETS] + [main]
-    for name in names:
-        d = os.path.join(out, dir_name(name))
-        os.makedirs(d)
-        with open(os.path.join(d, "README.md"), "w", encoding="utf-8", newline="\n") as f:
-            f.write("# %s\n\nA placeholder. The pre-release of cld is `npx %s@next`.\n" % (name, main))
-        manifest = {"name": name}
-        manifest.update(common_fields(params, "0.0.0"))
-        manifest.update({"description": "Placeholder for " + main, "files": ["README.md"],
-                         "publishConfig": {"access": "public"}})
-        if name == main:
-            os.makedirs(os.path.join(d, "bin"))
-            with open(os.path.join(d, "bin", "cld.js"), "w", encoding="utf-8", newline="\n") as f:
-                f.write(PLACEHOLDER_LAUNCHER % {"main": main})
-            os.chmod(os.path.join(d, "bin", "cld.js"), 0o755)
-            manifest.update({"bin": {"cld": "bin/cld.js"}, "files": ["bin/cld.js", "README.md"]})
-        write_json(os.path.join(d, "package.json"), manifest)
-        dirs.append(d)
-    return dirs
 
 
 def build(dist, tag, out, dist_version=None, params=None):
@@ -200,20 +161,15 @@ def build(dist, tag, out, dist_version=None, params=None):
 def main(argv=None):
     p = argparse.ArgumentParser(prog=PROG, description="Build the npm packages from the release archives.")
     p.add_argument("--tag", help="the release tag, such as v2.0.0-beta.1")
-    p.add_argument("--placeholder", action="store_true",
-                   help="write version 0.0.0 of every package, holding no binary, to publish once by hand")
     p.add_argument("--dist", default=os.path.join(rf.ROOT, "dist"), help="goreleaser's dist directory")
-    p.add_argument("--out", help="where to write the packages (default: <dist>/npm, or <dist>/npm-placeholder); "
+    p.add_argument("--out", help="where to write the packages (default: <dist>/npm); "
                    "replaced if this script made it")
     p.add_argument("--dist-version", help="the version in the archive names, when not the tag's (a snapshot); auto: the one version in dist")
     args = p.parse_args(argv)
-    if args.placeholder == bool(args.tag):
-        p.error("give --tag, or --placeholder")
+    if not args.tag:
+        p.error("give --tag")
     try:
-        if args.placeholder:
-            dirs = build_placeholder(args.out or os.path.join(args.dist, "npm-placeholder"))
-        else:
-            dirs = build(args.dist, args.tag, args.out or os.path.join(args.dist, "npm"), args.dist_version)
+        dirs = build(args.dist, args.tag, args.out or os.path.join(args.dist, "npm"), args.dist_version)
         for d in dirs:
             print(d)
     except (rf.ReleaseError, OSError) as e:

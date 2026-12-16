@@ -1038,12 +1038,12 @@ func TestReleaseWorkflow(t *testing.T) {
 			envName = env[1]
 		}
 		// Secrets: the signing ones in sign, the tap's key in homebrew, the PyPI API token in
-		// pypi; nowhere else.
+		// pypi, the npm API token in npm; nowhere else.
 		secrets := regexp.MustCompile(`secrets\.(\w+)`).FindAllStringSubmatch(body, -1)
 		for _, sec := range secrets {
 			switch {
 			case job == "sign" && strings.HasPrefix(sec[1], "MACOS_"), job == "homebrew" && sec[1] == "HOMEBREW_TAP_APP_PRIVATE_KEY",
-				job == "pypi" && sec[1] == pypiTokenSecret:
+				job == "pypi" && sec[1] == pypiTokenSecret, job == "npm" && sec[1] == npmTokenSecret:
 			default:
 				t.Errorf("job %s reads secrets.%s", job, sec[1])
 			}
@@ -1259,11 +1259,12 @@ func TestReleaseWorkflow(t *testing.T) {
 		t.Error("the homebrew job does not need a checked notarisation")
 	}
 	// A file already published is skipped only when it is this run's (TestReleasePyPIScript and
-	// TestReleaseNPMScript run these steps).
+	// TestReleaseNPMScript run these steps; TestReleaseNPMDistTagScripts runs npm's dist-tag rule
+	// and check).
 	if !strings.Contains(jobs["pypi"], "is on PyPI with the same SHA-256; skipped") || !strings.Contains(jobs["pypi"], "sys.exit(") {
 		t.Error("the pypi job does not skip only identical files already published")
 	}
-	if !strings.Contains(jobs["npm"], "is already published with the same contents; skipped") || !strings.Contains(jobs["npm"], "latest points at the pre-release") {
+	if !strings.Contains(jobs["npm"], "is already published with the same contents; skipped") || !strings.Contains(jobs["npm"], "not the highest pre-release") {
 		t.Error("the npm job does not skip published versions or check latest")
 	}
 	if !strings.Contains(jobs["dry-run"], "    if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'\n") ||

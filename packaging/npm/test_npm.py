@@ -292,20 +292,6 @@ class Generator(unittest.TestCase):
         self.assertNotIn("stale", os.listdir(out))
         self.assertIn(bp.MARKER, os.listdir(out))
 
-    def test_placeholder(self):
-        dirs = bp.build_placeholder(os.path.join(self.tmp, "placeholder"))
-        self.assertEqual(len(dirs), 7)
-        for d in dirs:
-            with open(os.path.join(d, "package.json")) as f:
-                m = json.load(f)
-            self.assertEqual(m["version"], "0.0.0")
-            for key in ("os", "cpu", "optionalDependencies", "dependencies", "scripts", "publishConfig.tag"):
-                self.assertNotIn(key, m)
-        r = subprocess.run(["node", os.path.join(dirs[-1], "bin", "cld.js"), "--version"], capture_output=True, text=True)
-        self.assertEqual(r.returncode, 1)
-        self.assertEqual(r.stdout, "")
-        self.assertIn("npx @cloudinary/cli@next", r.stderr)
-
     def test_internal_readme_is_refused(self):
         env = {k: v for k, v in os.environ.items() if k != rf.ALLOW_INTERNAL_README_ENV}
         r = subprocess.run([sys.executable, os.path.join(HERE, "build_packages.py"), "--tag", TAG, "--dist",

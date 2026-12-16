@@ -9,8 +9,10 @@ import (
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -78,6 +80,13 @@ const unsignedNotice = "The macOS binaries of this release are not signed or not
 // pypiTokenSecret is the secret holding the PyPI API token the pypi job publishes with.
 const pypiTokenSecret = "PYPI_API_TOKEN"
 
+// npmTokenSecret is the secret holding the npm API token the npm job publishes with. Only its
+// two steps that run npm publish or npm dist-tag receive it, as npmTokenEnv.
+const (
+	npmTokenSecret = "SDK_NPM_AUTH_TOKEN"
+	npmTokenEnv    = "NODE_AUTH_TOKEN"
+)
+
 // Each job, but its steps, flattened: its condition, dependencies, environment, permissions,
 // timeout, outputs and environment variables, exactly.
 const (
@@ -105,7 +114,7 @@ var wantReleaseJobs = map[string][]string{
 	"pypi": {"env.TAG=${{ github.ref_name }}", "environment.name=pypi", "environment.url=https://pypi.org/project/cloudinary-cli/",
 		tagPush + " && vars.CLD_PUBLISH_PYPI == 'true'", "name=Publish to PyPI", "needs[0]=draft", "needs[1]=packages",
 		"permissions.contents=read", "runs-on=ubuntu-24.04", "timeout-minutes=20"},
-	"npm": {"env.ALLOW_PRERELEASE_LATEST=${{ vars.CLD_NPM_ALLOW_PRERELEASE_LATEST }}", "env.TAG=${{ github.ref_name }}", "environment.name=npm",
+	"npm": {"env.TAG=${{ github.ref_name }}", "environment.name=npm",
 		tagPush + " && vars.CLD_PUBLISH_NPM == 'true'", "name=Publish to npm", "needs[0]=draft", "needs[1]=packages",
 		"permissions.contents=read", "permissions.id-token=write", "runs-on=ubuntu-24.04", "timeout-minutes=20"},
 	"homebrew": {"env.TAG=${{ github.ref_name }}", "environment.name=homebrew",
@@ -123,6 +132,10 @@ const (
 	releaseFiles = "The release's files are this run's"
 	fetchTag     = "Fetch the annotated tag"
 	checkTag     = "Check the tag before make reads it"
+
+	npmPublish  = "Publish, platform packages first, skipping versions already published"
+	npmLatest   = "Move latest to this pre-release while there is no final release"
+	npmDistTags = "Check the dist-tags"
 )
 
 var wantReleaseSteps = map[string][]string{
@@ -141,7 +154,7 @@ var wantReleaseSteps = map[string][]string{
 	"pypi": {published, "uses:actions/download-artifact", "uses:actions/download-artifact", releaseFiles,
 		"Skip the wheels PyPI has, refuse different ones", "uses:pypa/gh-action-pypi-publish if: steps.pypi.outputs.upload == 'true'"},
 	"npm": {published, "uses:actions/setup-node", "uses:actions/download-artifact", "uses:actions/download-artifact", releaseFiles,
-		"Publish, platform packages first, skipping versions already published", "latest must not be a pre-release"},
+		npmPublish, npmLatest, npmDistTags},
 	"homebrew": {published, "uses:actions/checkout", "The tap", "uses:actions/download-artifact", releaseFiles, "The tag is the newest stable release",
 		"uses:actions/create-github-app-token", "Push Casks/cld.rb to the tap"},
 	"dry-run": {checkTag, "uses:actions/checkout", "uses:actions/setup-go", "uses:actions/setup-node",
@@ -257,12 +270,15 @@ func TestReleaseWorkflowStructure(t *testing.T) {
 					t.Errorf("%s: setup-go with %v, want go.mod and cache: false", id, with)
 				}
 			case "actions/setup-node":
-				allowed("node-version", "package-manager-cache", "registry-url")
-				if with["node-version"] != "24.22.3" || with["package-manager-cache"] != "false" {
-					t.Errorf("%s: setup-node with %v, want node 24.22.3 and package-manager-cache: false", id, with)
+				// Only the npm job's setup-node has a registry-url: with it, setup-node writes the
+				// npm configuration file every later step's npm reads, naming NODE_AUTH_TOKEN, which
+				// only the job's publish and dist-tag steps set to the token.
+				want := map[string]string{"node-version": "24.22.3", "package-manager-cache": "false"}
+				if job == "npm" {
+					want["registry-url"] = "https://registry.npmjs.org"
 				}
-				if _, ok := with["registry-url"]; ok != (job == "npm") {
-					t.Errorf("%s: registry-url outside the npm job", id)
+				if fmt.Sprint(with) != fmt.Sprint(want) {
+					t.Errorf("%s: setup-node with %v, want %v", id, with, want)
 				}
 			case "actions/download-artifact":
 				allowed("name", "path")
@@ -313,6 +329,8 @@ func TestReleaseWorkflowStructure(t *testing.T) {
 		"homebrew: " + releaseFiles + ": env.GH_TOKEN=${{ github.token }}",
 		"homebrew: The tag is the newest stable release: env.GH_TOKEN=${{ github.token }}",
 		"homebrew: uses:actions/create-github-app-token: with.private-key=${{ secrets.HOMEBREW_TAP_APP_PRIVATE_KEY }}",
+		"npm: " + npmLatest + ": env." + npmTokenEnv + "=${{ secrets." + npmTokenSecret + " }}",
+		"npm: " + npmPublish + ": env." + npmTokenEnv + "=${{ secrets." + npmTokenSecret + " }}",
 		"npm: " + published + ": env.GH_TOKEN=${{ github.token }}",
 		"npm: " + releaseFiles + ": env.GH_TOKEN=${{ github.token }}",
 		"pypi: " + published + ": env.GH_TOKEN=${{ github.token }}",
@@ -423,16 +441,45 @@ func TestReleaseWorkflowStructure(t *testing.T) {
 		t.Error("the release is not created as a draft of the existing tag")
 	}
 
-	// No long-lived publishing token but PyPI's, which only its publish step receives (the
-	// secrets list above); a tag reaches make only as the checked "$TAG".
+	// No long-lived publishing token but PyPI's, which only its publish step receives, and
+	// npm's, which only the npm job's publish and dist-tag steps receive (the secrets list above); a
+	// tag reaches make only as the checked "$TAG".
 	all := strings.Join(yflat(wf), "\n")
-	for _, bad := range []string{"NODE_AUTH_TOKEN", "NPM_TOKEN", "PYPI_TOKEN", "password:", "api-token", "__token__", "personal access token", "skip-existing"} {
+	for _, bad := range []string{"NPM_TOKEN", "PYPI_TOKEN", "password:", "api-token", "__token__", "personal access token", "skip-existing", "_authToken=$NODE"} {
 		if strings.Contains(all, bad) {
 			t.Errorf("the workflow has %q", bad)
 		}
 	}
 	if n := strings.Count(releaseWorkflow(t), "secrets."+pypiTokenSecret); n != 1 {
 		t.Errorf("the workflow names secrets.%s %d times, want once: the PyPI publish step's password", pypiTokenSecret, n)
+	}
+	if n := strings.Count(releaseWorkflow(t), "secrets."+npmTokenSecret); n != 2 {
+		t.Errorf("the workflow names secrets.%s %d times, want twice: the npm job's publish and dist-tag steps", npmTokenSecret, n)
+	}
+	// The token's variable: setup-node (registry-url, checked above) writes the npm configuration
+	// file that names it; only the two steps that write to the registry set it, in their env, and
+	// no step writes or chooses an npm configuration file of its own.
+	for _, job := range releaseJobOrder {
+		for _, s := range wfSteps(t, wf, job) {
+			id := job + ": " + stepID(s)
+			text := strings.Join(yflat(s), "\n")
+			for _, bad := range []string{"_authToken", "NPM_CONFIG_USERCONFIG", "npm_config_userconfig", ".npmrc", "npm config set", "npm login", "--userconfig"} {
+				if strings.Contains(text, bad) {
+					t.Errorf("%s: %q: the npm configuration file is setup-node's alone", id, bad)
+				}
+			}
+			run := ystr(s, "run")
+			writes := strings.Contains(run, "npm publish") || strings.Contains(run, "npm dist-tag add")
+			if job != "npm" || (stepID(s) != npmPublish && stepID(s) != npmLatest) {
+				if strings.Contains(text, npmTokenEnv) || writes {
+					t.Errorf("%s: names the npm token, or writes to the registry outside the publish and dist-tag steps", id)
+				}
+				continue
+			}
+			if strings.Contains(run, npmTokenEnv) || !writes {
+				t.Errorf("%s: names the token's variable in its script, or does not write to the registry", id)
+			}
+		}
 	}
 	for _, job := range releaseJobOrder {
 		for _, s := range wfSteps(t, wf, job) {
@@ -494,6 +541,7 @@ type stepRun struct {
 	code           int
 	stdout, stderr string
 	output         string // what it wrote to $GITHUB_OUTPUT
+	runner         string // its $RUNNER_TEMP
 }
 
 // runStep runs a step's script as GitHub's runner does on Linux (bash -e), in dir, with the
@@ -561,7 +609,7 @@ func runStep(t *testing.T, wf any, job, name, dir string, env map[string]string,
 	if err != nil {
 		t.Fatal(err)
 	}
-	return stepRun{code, stdout.String(), stderr.String(), string(got)}
+	return stepRun{code, stdout.String(), stderr.String(), string(got), runner}
 }
 
 func writeFiles(t *testing.T, dir string, files map[string]string) {
@@ -1000,8 +1048,49 @@ func TestReleasePyPIScript(t *testing.T) {
 	}
 }
 
+// npmTgz is an npm tarball holding package/package.json alone.
+func npmTgz(t *testing.T, pkg string) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	gz := gzip.NewWriter(&b)
+	tw := tar.NewWriter(gz)
+	if err := tw.WriteHeader(&tar.Header{Name: "package/package.json", Mode: 0o644, Size: int64(len(pkg))}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tw.Write([]byte(pkg)); err != nil {
+		t.Fatal(err)
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+// setupNodeEnv is the environment actions/setup-node with registry-url leaves the npm job's
+// later steps: the configuration file it wrote, and a stand-in token, which only the publish
+// and dist-tag steps replace with the token (their env).
+func setupNodeEnv(dir string) map[string]string {
+	return map[string]string{"NPM_CONFIG_USERCONFIG": filepath.Join(dir, "setup-node.npmrc"), npmTokenEnv: "XXXXX-XXXXX-XXXXX-XXXXX"}
+}
+
+// checkNpmAuth checks a publishing step's run: the token was not printed, and nothing was
+// written under $RUNNER_TEMP (the npm configuration file is setup-node's).
+func checkNpmAuth(t *testing.T, name string, r stepRun) {
+	t.Helper()
+	if strings.Contains(r.stdout+r.stderr, "tok-secret") {
+		t.Errorf("%s: printed the token", name)
+	}
+	if entries, err := os.ReadDir(r.runner); err != nil || len(entries) != 0 {
+		t.Errorf("%s: wrote under $RUNNER_TEMP: %v %v", name, entries, err)
+	}
+}
+
 // TestReleaseNPMScript: npm versions already published are skipped only when their integrity
-// is this run's tarball's; platform packages are published before the main package.
+// is this run's tarball's; platform packages are published before the main package, with
+// setup-node's configuration file and the token.
 func TestReleaseNPMScript(t *testing.T) {
 	for _, tool := range []string{"python3", "openssl", "tar"} {
 		if _, err := exec.LookPath(tool); err != nil {
@@ -1009,39 +1098,26 @@ func TestReleaseNPMScript(t *testing.T) {
 		}
 	}
 	wf := releaseTree(t)
-	tgz := func(pkg string) []byte {
-		var b bytes.Buffer
-		gz := gzip.NewWriter(&b)
-		tw := tar.NewWriter(gz)
-		if err := tw.WriteHeader(&tar.Header{Name: "package/package.json", Mode: 0o644, Size: int64(len(pkg))}); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := tw.Write([]byte(pkg)); err != nil {
-			t.Fatal(err)
-		}
-		if err := tw.Close(); err != nil {
-			t.Fatal(err)
-		}
-		if err := gz.Close(); err != nil {
-			t.Fatal(err)
-		}
-		return b.Bytes()
-	}
-	main := tgz(`{"name": "@acme/cli", "version": "1.0.0", "optionalDependencies": {"@acme/cli-linux-x64": "1.0.0"}}`)
-	plat := tgz(`{"name": "@acme/cli-linux-x64", "version": "1.0.0"}`)
+	main := npmTgz(t, `{"name": "@acme/cli", "version": "1.0.0", "optionalDependencies": {"@acme/cli-linux-x64": "1.0.0"}}`)
+	plat := npmTgz(t, `{"name": "@acme/cli-linux-x64", "version": "1.0.0"}`)
 	integrity := func(b []byte) string {
 		s := sha512.Sum512(b)
 		return "sha512-" + base64.StdEncoding.EncodeToString(s[:])
 	}
-	npm := "#!/bin/sh\ncase \"$1\" in\nview)\n  [ -n \"$PUBLISHED\" ] || exit 1\n  case \"$3\" in\n  version) echo \"${2##*@}\" ;;\n" +
-		"  dist.integrity) grep \"^$2 \" \"$INTEGRITY\" | cut -d' ' -f2 ;;\n  esac ;;\npublish) echo \"$2\" >>\"$PUBLISH_LOG\" ;;\nesac\n"
+	// publish logs the tarball, its other arguments, the configuration file it was given and
+	// whether it had the token.
+	npm := "#!/bin/sh\ncase \"$1\" in\nview)\n" +
+		"  [ -n \"$PUBLISHED\" ] || exit 1\n  case \"$3\" in\n  version) echo \"${2##*@}\" ;;\n" +
+		"  dist.integrity) grep \"^$2 \" \"$INTEGRITY\" | cut -d' ' -f2 ;;\n  esac ;;\n" +
+		"publish) shift; [ \"$NODE_AUTH_TOKEN\" = tok-secret ] && t=token || t=no-token\n  echo \"$* $NPM_CONFIG_USERCONFIG $t\" >>\"$PUBLISH_LOG\" ;;\n*) exit 9 ;;\nesac\n"
 	for _, c := range []struct {
 		name, published string
 		have            map[string]string
 		code            int
 		publishes       string
 	}{
-		{"nothing published", "", nil, 0, "packages/npm-pack/z-plat.tgz|packages/npm-pack/a-main.tgz"},
+		{"nothing published", "", nil, 0, "packages/npm-pack/z-plat.tgz --provenance --access public --tag latest $DIR/setup-node.npmrc token\n" +
+			"packages/npm-pack/a-main.tgz --provenance --access public --tag latest $DIR/setup-node.npmrc token"},
 		{"the same versions", "1", map[string]string{"@acme/cli@1.0.0": integrity(main), "@acme/cli-linux-x64@1.0.0": integrity(plat)}, 0, ""},
 		{"a different platform package", "1", map[string]string{"@acme/cli@1.0.0": integrity(main), "@acme/cli-linux-x64@1.0.0": integrity(main)}, 1, ""},
 	} {
@@ -1060,14 +1136,172 @@ func TestReleaseNPMScript(t *testing.T) {
 			lines = append(lines, k+" "+v)
 		}
 		writeFiles(t, dir, map[string]string{"integrity": strings.Join(lines, "\n") + "\n", "publish.log": ""})
-		r := runStep(t, wf, "npm", "Publish, platform packages first, skipping versions already published", dir,
-			map[string]string{"TAG": "v1.0.0", "PUBLISHED": c.published, "INTEGRITY": filepath.Join(dir, "integrity"), "PUBLISH_LOG": filepath.Join(dir, "publish.log")},
-			map[string]string{"npm": npm})
+		env := setupNodeEnv(dir)
+		maps.Copy(env, map[string]string{"TAG": "v1.0.0", "PUBLISHED": c.published, "INTEGRITY": filepath.Join(dir, "integrity"), "PUBLISH_LOG": filepath.Join(dir, "publish.log"),
+			npmTokenEnv: "tok-secret"})
+		r := runStep(t, wf, "npm", npmPublish, dir, env, map[string]string{"npm": npm})
 		log, _ := os.ReadFile(filepath.Join(dir, "publish.log"))
 		// The main package is published last, whatever its file name.
-		got := strings.Join(strings.Fields(string(log)), "|")
+		got := strings.ReplaceAll(strings.TrimSpace(string(log)), dir, "$DIR")
+		checkNpmAuth(t, c.name, r)
 		if r.code != c.code || got != c.publishes {
 			t.Errorf("%s: exit %d published %q, want %d %q:\n%s%s", c.name, r.code, got, c.code, c.publishes, r.stdout, r.stderr)
+		}
+	}
+}
+
+// npmRegistryStub is an npm that answers npm view from a JSON file of packages ({name:
+// {"dist-tags": {...}, "versions": [...]}}) and records npm dist-tag add in it and in NPM_LOG.
+// It refuses npm dist-tag add without setup-node's configuration file or without the token, and
+// anything else.
+const npmRegistryStub = `#!/usr/bin/env python3
+import json, os, sys
+a = sys.argv[1:]
+path = os.environ["NPM_STATE"]
+with open(path) as f:
+    state = json.load(f)
+if a[:1] == ["view"]:
+    if os.environ.get("VIEW_FAIL"):
+        sys.exit("npm error code E500")
+    if os.environ.get("VIEW_EMPTY"):
+        sys.exit(0)
+    if a[1] not in state:
+        sys.exit("npm error code E404")
+    fields = [x for x in a[2:] if not x.startswith("--")]
+    if "--json" not in a or "--prefer-online" not in a:
+        sys.exit("npm view without --json --prefer-online")
+    p = state[a[1]]
+    if fields == ["dist-tags"]:
+        print(json.dumps(p["dist-tags"]))
+    elif fields == ["dist-tags", "versions"]:
+        print(json.dumps({"dist-tags": p["dist-tags"], "versions": p["versions"]}))
+    else:
+        sys.exit("unexpected npm view %r" % a)
+elif a[:2] == ["dist-tag", "add"] and a[3:] == ["latest"]:
+    if not os.environ.get("NPM_CONFIG_USERCONFIG", "").endswith("/setup-node.npmrc") or os.environ.get("NODE_AUTH_TOKEN") != "tok-secret":
+        sys.exit("npm dist-tag add without the configuration file or the token")
+    if os.environ.get("ADD_FAIL"):
+        sys.exit("npm error code E403")
+    name, version = a[2].rsplit("@", 1)
+    state[name]["dist-tags"]["latest"] = version
+    with open(path, "w") as f:
+        json.dump(state, f)
+    with open(os.environ["NPM_LOG"], "a") as f:
+        f.write("dist-tag add %s latest\n" % a[2])
+else:
+    sys.exit("unexpected npm %r" % a)
+`
+
+// TestReleaseNPMDistTagScripts: for a pre-release, latest moves to it only while it is absent or
+// an older pre-release (never off a final release, never back); a final release moves nothing;
+// any registry error fails; then the check of every name's dist-tags.
+func TestReleaseNPMDistTagScripts(t *testing.T) {
+	for _, tool := range []string{"python3", "tar"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Fatalf("%s is needed", tool)
+		}
+	}
+	wf := releaseTree(t)
+	type pkg struct {
+		Tags     map[string]string `json:"dist-tags"`
+		Versions []string          `json:"versions"`
+	}
+	// both gives the two packages the same dist-tags and versions.
+	both := func(tags map[string]string, versions ...string) map[string]pkg {
+		m := map[string]pkg{}
+		for _, n := range []string{"@acme/cli", "@acme/cli-linux-x64"} {
+			m[n] = pkg{maps.Clone(tags), versions}
+		}
+		return m
+	}
+	tags := func(kv ...string) map[string]string {
+		m := map[string]string{}
+		for i := 0; i < len(kv); i += 2 {
+			m[kv[i]] = kv[i+1]
+		}
+		return m
+	}
+	adds := func(v string) string {
+		return "dist-tag add @acme/cli-linux-x64@" + v + " latest\ndist-tag add @acme/cli@" + v + " latest\n"
+	}
+	const b1, b2, rc1 = "2.0.0-beta.1", "2.0.0-beta.2", "2.0.0-rc.1"
+	for _, c := range []struct {
+		name      string
+		tag       string
+		state     map[string]pkg
+		env       map[string]string
+		moveCode  int
+		adds      string
+		checkCode int
+		says      string
+	}{
+		{name: "the first pre-release", tag: "v" + b1, state: both(tags("latest", b1, "next", b1), b1), says: "latest is already " + b1},
+		{name: "the second pre-release", tag: "v" + b2, state: both(tags("latest", b1, "next", b2), b1, b2), adds: adds(b2),
+			says: "latest is the older pre-release " + b1},
+		{name: "an rc after betas", tag: "v" + rc1, state: both(tags("latest", b2, "next", rc1), b1, b2, rc1), adds: adds(rc1)},
+		{name: "no latest", tag: "v" + b2, state: both(tags("next", b2), b1, b2), adds: adds(b2), says: "no latest"},
+		{name: "latest is a final release", tag: "v2.1.0-beta.1", state: both(tags("latest", "2.0.0", "next", "2.1.0-beta.1"), b1, "2.0.0", "2.1.0-beta.1"),
+			says: "latest is the final release 2.0.0"},
+		{name: "a re-run of an older pre-release", tag: "v" + b1, state: both(tags("latest", b2, "next", b2), b1, b2),
+			says: "latest is already " + b2 + ", not older than " + b1},
+		{name: "the same pre-release again", tag: "v" + b2, state: both(tags("latest", b2, "next", b2), b1, b2), says: "latest is already " + b2},
+		{name: "a final release", tag: "v2.0.0", state: both(tags("latest", "2.0.0", "next", rc1), b1, rc1, "2.0.0"), says: "no dist-tag to move"},
+		{name: "a final release, latest not moved by its publish", tag: "v2.0.0", state: both(tags("latest", rc1, "next", rc1), b1, rc1, "2.0.0"),
+			checkCode: 1, says: "not a final release, and there is one"},
+		{name: "the registry fails", tag: "v" + b2, state: both(tags("latest", b1, "next", b2), b1, b2), env: map[string]string{"VIEW_FAIL": "1"},
+			moveCode: 1, checkCode: 1, says: "E500"},
+		{name: "an empty answer", tag: "v" + b2, state: both(tags("latest", b1, "next", b2), b1, b2), env: map[string]string{"VIEW_EMPTY": "1"},
+			moveCode: 1, checkCode: 1},
+		{name: "the package is absent", tag: "v" + b2, state: map[string]pkg{}, moveCode: 1, checkCode: 1, says: "E404"},
+		{name: "latest is not a release version", tag: "v" + b2, state: both(tags("latest", "2.0.0-preview.1", "next", b2), b1, b2),
+			moveCode: 1, checkCode: 1, says: "not a release version"},
+		{name: "npm dist-tag add fails", tag: "v" + b2, state: both(tags("latest", b1, "next", b2), b1, b2), env: map[string]string{"ADD_FAIL": "1"},
+			moveCode: 1, checkCode: 1, says: "E403"},
+		{name: "next is not this pre-release", tag: "v" + b2, state: both(tags("latest", b2, "next", b1), b1, b2), checkCode: 1, says: "next is " + b1},
+		{name: "this version is not published", tag: "v" + b2, state: both(tags("latest", b1, "next", b1), b1), adds: adds(b2), checkCode: 1,
+			says: b2 + " is not published"},
+	} {
+		dir := t.TempDir()
+		v := strings.TrimPrefix(c.tag, "v")
+		files := map[string][]byte{
+			"packages/npm-pack/cloudinary-cli-" + v + ".tgz":           npmTgz(t, `{"name": "@acme/cli", "version": "`+v+`", "optionalDependencies": {"@acme/cli-linux-x64": "`+v+`"}}`),
+			"packages/npm-pack/cloudinary-cli-linux-x64-" + v + ".tgz": npmTgz(t, `{"name": "@acme/cli-linux-x64", "version": "`+v+`"}`),
+		}
+		state, err := json.Marshal(c.state)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files["state.json"] = state
+		for n, b := range files {
+			p := filepath.Join(dir, filepath.FromSlash(n))
+			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, b, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		env := setupNodeEnv(dir)
+		maps.Copy(env, map[string]string{"TAG": c.tag, "NPM_STATE": filepath.Join(dir, "state.json"), "NPM_LOG": filepath.Join(dir, "npm.log"), npmTokenEnv: "tok-secret"})
+		maps.Copy(env, c.env)
+		stubs := map[string]string{"npm": npmRegistryStub}
+		r := runStep(t, wf, "npm", npmLatest, dir, env, stubs)
+		log, _ := os.ReadFile(filepath.Join(dir, "npm.log"))
+		if r.code != c.moveCode || string(log) != c.adds {
+			t.Errorf("%s: move latest: exit %d, npm ran\n%s\nwant %d,\n%s\n%s%s", c.name, r.code, log, c.moveCode, c.adds, r.stdout, r.stderr)
+		}
+		checkNpmAuth(t, c.name, r)
+		// The check has setup-node's stand-in, not the token: npm dist-tag add would fail.
+		maps.Copy(env, setupNodeEnv(dir))
+		k := runStep(t, wf, "npm", npmDistTags, dir, env, stubs)
+		if k.code != c.checkCode {
+			t.Errorf("%s: check: exit %d, want %d:\n%s%s", c.name, k.code, c.checkCode, k.stdout, k.stderr)
+		}
+		if out := r.stdout + r.stderr + k.stdout + k.stderr; !strings.Contains(out, c.says) {
+			t.Errorf("%s: does not say %q:\n%s", c.name, c.says, out)
+		}
+		if c.checkCode == 0 && !strings.Contains(k.stdout, "@acme/cli: latest ") {
+			t.Errorf("%s: the check does not print the dist-tags:\n%s", c.name, k.stdout)
 		}
 	}
 }
@@ -1151,6 +1385,8 @@ var wantStepEnv = []string{
 	"homebrew: The tag is the newest stable release: GH_TOKEN=${{ github.token }}",
 	"npm: The GitHub release must be published first: GH_TOKEN=${{ github.token }}",
 	"npm: The release's files are this run's: GH_TOKEN=${{ github.token }}",
+	"npm: " + npmLatest + ": NODE_AUTH_TOKEN=${{ secrets.SDK_NPM_AUTH_TOKEN }}",
+	"npm: " + npmPublish + ": NODE_AUTH_TOKEN=${{ secrets.SDK_NPM_AUTH_TOKEN }}",
 	"packages: Check signing and notarisation: ALLOW_UNSIGNED=${{ vars.CLD_ALLOW_UNSIGNED_MACOS }}",
 	"packages: Check signing and notarisation: CLD_MACOS_TEAM_ID=${{ vars.CLD_MACOS_TEAM_ID }}",
 	"packages: Check signing and notarisation: EVENT=${{ github.event_name }}",
