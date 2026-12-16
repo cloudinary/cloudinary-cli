@@ -1,8 +1,6 @@
 # Changelog
 
-## 2.0.0-beta.1 (RELEASE_DATE)
-
-OWNER-DECISION: the release date of 2.0.0-beta.1 (replace RELEASE_DATE above)
+## 2.0.0-beta.1 (2026-12-16)
 
 The first public pre-release of `cld` 2, a new Cloudinary CLI written in Go: one program with no
 runtime to install, for Linux, macOS and Windows on x64 and arm64.
