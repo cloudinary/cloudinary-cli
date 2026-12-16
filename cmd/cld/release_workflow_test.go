@@ -270,11 +270,15 @@ func TestReleaseWorkflowStructure(t *testing.T) {
 					t.Errorf("%s: setup-go with %v, want go.mod and cache: false", id, with)
 				}
 			case "actions/setup-node":
-				// No registry-url: setup-node would write an .npmrc that every later step's npm
-				// reads, with a stand-in token; the npm job's publish steps write their own.
-				allowed("node-version", "package-manager-cache")
-				if with["node-version"] != "24.22.3" || with["package-manager-cache"] != "false" {
-					t.Errorf("%s: setup-node with %v, want node 24.22.3 and package-manager-cache: false", id, with)
+				// Only the npm job's setup-node has a registry-url: with it, setup-node writes the
+				// npm configuration file every later step's npm reads, naming NODE_AUTH_TOKEN, which
+				// only the job's publish and dist-tag steps set to the token.
+				want := map[string]string{"node-version": "24.22.3", "package-manager-cache": "false"}
+				if job == "npm" {
+					want["registry-url"] = "https://registry.npmjs.org"
+				}
+				if fmt.Sprint(with) != fmt.Sprint(want) {
+					t.Errorf("%s: setup-node with %v, want %v", id, with, want)
 				}
 			case "actions/download-artifact":
 				allowed("name", "path")
@@ -452,31 +456,28 @@ func TestReleaseWorkflowStructure(t *testing.T) {
 	if n := strings.Count(releaseWorkflow(t), "secrets."+npmTokenSecret); n != 2 {
 		t.Errorf("the workflow names secrets.%s %d times, want twice: the npm job's publish and dist-tag steps", npmTokenSecret, n)
 	}
-	// The token's variable: in those two steps' env, and in their scripts only as the literal
-	// reference npm expands from the configuration file, which goes under $RUNNER_TEMP and is
-	// handed to npm publish and npm dist-tag add alone.
-	npmrcLine := `printf '//registry.npmjs.org/:_authToken=${` + npmTokenEnv + `}\n' >"$npmrc"`
+	// The token's variable: setup-node (registry-url, checked above) writes the npm configuration
+	// file that names it; only the two steps that write to the registry set it, in their env, and
+	// no step writes or chooses an npm configuration file of its own.
 	for _, job := range releaseJobOrder {
 		for _, s := range wfSteps(t, wf, job) {
 			id := job + ": " + stepID(s)
 			text := strings.Join(yflat(s), "\n")
+			for _, bad := range []string{"_authToken", "NPM_CONFIG_USERCONFIG", "npm_config_userconfig", ".npmrc", "npm config set", "npm login", "--userconfig"} {
+				if strings.Contains(text, bad) {
+					t.Errorf("%s: %q: the npm configuration file is setup-node's alone", id, bad)
+				}
+			}
+			run := ystr(s, "run")
+			writes := strings.Contains(run, "npm publish") || strings.Contains(run, "npm dist-tag add")
 			if job != "npm" || (stepID(s) != npmPublish && stepID(s) != npmLatest) {
-				if strings.Contains(text, npmTokenEnv) || strings.Contains(text, "_authToken") || strings.Contains(text, "NPM_CONFIG_USERCONFIG") {
-					t.Errorf("%s: names the npm token or its configuration", id)
+				if strings.Contains(text, npmTokenEnv) || writes {
+					t.Errorf("%s: names the npm token, or writes to the registry outside the publish and dist-tag steps", id)
 				}
 				continue
 			}
-			run := ystr(s, "run")
-			if strings.Count(run, npmTokenEnv) != 1 || !strings.Contains(run, `npmrc="$RUNNER_TEMP/npm-publish.npmrc"`+"\n"+npmrcLine+"\n") {
-				t.Errorf("%s: the token reaches npm other than through the configuration file under $RUNNER_TEMP", id)
-			}
-			authed := regexp.MustCompile(`(^|\) )NPM_CONFIG_USERCONFIG="\$npmrc" npm (publish|dist-tag add) `)
-			for _, l := range strings.Split(run, "\n") {
-				l = strings.TrimSpace(l)
-				uses := strings.Contains(l, "npm publish") || strings.Contains(l, "npm dist-tag")
-				if uses != strings.Contains(l, "NPM_CONFIG_USERCONFIG") || (uses && !authed.MatchString(l)) {
-					t.Errorf("%s: the configuration file for other than npm publish or npm dist-tag add, or either without it: %s", id, l)
-				}
+			if strings.Contains(run, npmTokenEnv) || !writes {
+				t.Errorf("%s: names the token's variable in its script, or does not write to the registry", id)
 			}
 		}
 	}
@@ -1068,31 +1069,28 @@ func npmTgz(t *testing.T, pkg string) []byte {
 	return b.Bytes()
 }
 
-// The npm configuration file the publishing steps hand npm publish: the variable's name, never
-// the token.
-const wantNpmrc = "//registry.npmjs.org/:_authToken=${" + npmTokenEnv + "}\n"
+// setupNodeEnv is the environment actions/setup-node with registry-url leaves the npm job's
+// later steps: the configuration file it wrote, and a stand-in token, which only the publish
+// and dist-tag steps replace with the token (their env).
+func setupNodeEnv(dir string) map[string]string {
+	return map[string]string{"NPM_CONFIG_USERCONFIG": filepath.Join(dir, "setup-node.npmrc"), npmTokenEnv: "XXXXX-XXXXX-XXXXX-XXXXX"}
+}
 
-// checkNpmAuth checks a publishing step's run: the token was not printed, and the configuration
-// file under $RUNNER_TEMP, written only when written is true, names the variable, not the token.
-func checkNpmAuth(t *testing.T, name string, r stepRun, written bool) {
+// checkNpmAuth checks a publishing step's run: the token was not printed, and nothing was
+// written under $RUNNER_TEMP (the npm configuration file is setup-node's).
+func checkNpmAuth(t *testing.T, name string, r stepRun) {
 	t.Helper()
 	if strings.Contains(r.stdout+r.stderr, "tok-secret") {
 		t.Errorf("%s: printed the token", name)
 	}
-	b, err := os.ReadFile(filepath.Join(r.runner, "npm-publish.npmrc"))
-	switch {
-	case !written && err == nil:
-		t.Errorf("%s: wrote the npm configuration file", name)
-	case written && err != nil:
-		t.Errorf("%s: no npm configuration file: %v", name, err)
-	case written && string(b) != wantNpmrc:
-		t.Errorf("%s: the npm configuration file is %q, want %q", name, b, wantNpmrc)
+	if entries, err := os.ReadDir(r.runner); err != nil || len(entries) != 0 {
+		t.Errorf("%s: wrote under $RUNNER_TEMP: %v %v", name, entries, err)
 	}
 }
 
 // TestReleaseNPMScript: npm versions already published are skipped only when their integrity
-// is this run's tarball's; platform packages are published before the main package; only npm
-// publish gets the configuration file that holds the token's reference.
+// is this run's tarball's; platform packages are published before the main package, with
+// setup-node's configuration file and the token.
 func TestReleaseNPMScript(t *testing.T) {
 	for _, tool := range []string{"python3", "openssl", "tar"} {
 		if _, err := exec.LookPath(tool); err != nil {
@@ -1106,20 +1104,20 @@ func TestReleaseNPMScript(t *testing.T) {
 		s := sha512.Sum512(b)
 		return "sha512-" + base64.StdEncoding.EncodeToString(s[:])
 	}
-	// view answers only without the configuration file; publish logs the tarball, its other
-	// arguments and the configuration file it was given.
-	npm := "#!/bin/sh\ncase \"$1\" in\nview)\n  [ -z \"$NPM_CONFIG_USERCONFIG\" ] || { echo \"view with $NPM_CONFIG_USERCONFIG\" >&2; exit 9; }\n" +
+	// publish logs the tarball, its other arguments, the configuration file it was given and
+	// whether it had the token.
+	npm := "#!/bin/sh\ncase \"$1\" in\nview)\n" +
 		"  [ -n \"$PUBLISHED\" ] || exit 1\n  case \"$3\" in\n  version) echo \"${2##*@}\" ;;\n" +
 		"  dist.integrity) grep \"^$2 \" \"$INTEGRITY\" | cut -d' ' -f2 ;;\n  esac ;;\n" +
-		"publish) shift; echo \"$* $NPM_CONFIG_USERCONFIG\" >>\"$PUBLISH_LOG\" ;;\n*) exit 9 ;;\nesac\n"
+		"publish) shift; [ \"$NODE_AUTH_TOKEN\" = tok-secret ] && t=token || t=no-token\n  echo \"$* $NPM_CONFIG_USERCONFIG $t\" >>\"$PUBLISH_LOG\" ;;\n*) exit 9 ;;\nesac\n"
 	for _, c := range []struct {
 		name, published string
 		have            map[string]string
 		code            int
 		publishes       string
 	}{
-		{"nothing published", "", nil, 0, "packages/npm-pack/z-plat.tgz --provenance --access public --tag latest $RUNNER_TEMP/npm-publish.npmrc\n" +
-			"packages/npm-pack/a-main.tgz --provenance --access public --tag latest $RUNNER_TEMP/npm-publish.npmrc"},
+		{"nothing published", "", nil, 0, "packages/npm-pack/z-plat.tgz --provenance --access public --tag latest $DIR/setup-node.npmrc token\n" +
+			"packages/npm-pack/a-main.tgz --provenance --access public --tag latest $DIR/setup-node.npmrc token"},
 		{"the same versions", "1", map[string]string{"@acme/cli@1.0.0": integrity(main), "@acme/cli-linux-x64@1.0.0": integrity(plat)}, 0, ""},
 		{"a different platform package", "1", map[string]string{"@acme/cli@1.0.0": integrity(main), "@acme/cli-linux-x64@1.0.0": integrity(main)}, 1, ""},
 	} {
@@ -1138,14 +1136,14 @@ func TestReleaseNPMScript(t *testing.T) {
 			lines = append(lines, k+" "+v)
 		}
 		writeFiles(t, dir, map[string]string{"integrity": strings.Join(lines, "\n") + "\n", "publish.log": ""})
-		r := runStep(t, wf, "npm", npmPublish, dir,
-			map[string]string{"TAG": "v1.0.0", "PUBLISHED": c.published, "INTEGRITY": filepath.Join(dir, "integrity"), "PUBLISH_LOG": filepath.Join(dir, "publish.log"),
-				npmTokenEnv: "tok-secret"},
-			map[string]string{"npm": npm})
+		env := setupNodeEnv(dir)
+		maps.Copy(env, map[string]string{"TAG": "v1.0.0", "PUBLISHED": c.published, "INTEGRITY": filepath.Join(dir, "integrity"), "PUBLISH_LOG": filepath.Join(dir, "publish.log"),
+			npmTokenEnv: "tok-secret"})
+		r := runStep(t, wf, "npm", npmPublish, dir, env, map[string]string{"npm": npm})
 		log, _ := os.ReadFile(filepath.Join(dir, "publish.log"))
 		// The main package is published last, whatever its file name.
-		got := strings.ReplaceAll(strings.TrimSpace(string(log)), r.runner, "$RUNNER_TEMP")
-		checkNpmAuth(t, c.name, r, true)
+		got := strings.ReplaceAll(strings.TrimSpace(string(log)), dir, "$DIR")
+		checkNpmAuth(t, c.name, r)
 		if r.code != c.code || got != c.publishes {
 			t.Errorf("%s: exit %d published %q, want %d %q:\n%s%s", c.name, r.code, got, c.code, c.publishes, r.stdout, r.stderr)
 		}
@@ -1154,8 +1152,8 @@ func TestReleaseNPMScript(t *testing.T) {
 
 // npmRegistryStub is an npm that answers npm view from a JSON file of packages ({name:
 // {"dist-tags": {...}, "versions": [...]}}) and records npm dist-tag add in it and in NPM_LOG.
-// It refuses npm view given the configuration file, npm dist-tag add without it or without the
-// token, and anything else.
+// It refuses npm dist-tag add without setup-node's configuration file or without the token, and
+// anything else.
 const npmRegistryStub = `#!/usr/bin/env python3
 import json, os, sys
 a = sys.argv[1:]
@@ -1163,8 +1161,6 @@ path = os.environ["NPM_STATE"]
 with open(path) as f:
     state = json.load(f)
 if a[:1] == ["view"]:
-    if os.environ.get("NPM_CONFIG_USERCONFIG"):
-        sys.exit("npm view given the configuration file")
     if os.environ.get("VIEW_FAIL"):
         sys.exit("npm error code E500")
     if os.environ.get("VIEW_EMPTY"):
@@ -1182,7 +1178,7 @@ if a[:1] == ["view"]:
     else:
         sys.exit("unexpected npm view %r" % a)
 elif a[:2] == ["dist-tag", "add"] and a[3:] == ["latest"]:
-    if not os.environ.get("NPM_CONFIG_USERCONFIG") or os.environ.get("NODE_AUTH_TOKEN") != "tok-secret":
+    if not os.environ.get("NPM_CONFIG_USERCONFIG", "").endswith("/setup-node.npmrc") or os.environ.get("NODE_AUTH_TOKEN") != "tok-secret":
         sys.exit("npm dist-tag add without the configuration file or the token")
     if os.environ.get("ADD_FAIL"):
         sys.exit("npm error code E403")
@@ -1285,7 +1281,8 @@ func TestReleaseNPMDistTagScripts(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		env := map[string]string{"TAG": c.tag, "NPM_STATE": filepath.Join(dir, "state.json"), "NPM_LOG": filepath.Join(dir, "npm.log"), npmTokenEnv: "tok-secret"}
+		env := setupNodeEnv(dir)
+		maps.Copy(env, map[string]string{"TAG": c.tag, "NPM_STATE": filepath.Join(dir, "state.json"), "NPM_LOG": filepath.Join(dir, "npm.log"), npmTokenEnv: "tok-secret"})
 		maps.Copy(env, c.env)
 		stubs := map[string]string{"npm": npmRegistryStub}
 		r := runStep(t, wf, "npm", npmLatest, dir, env, stubs)
@@ -1293,9 +1290,9 @@ func TestReleaseNPMDistTagScripts(t *testing.T) {
 		if r.code != c.moveCode || string(log) != c.adds {
 			t.Errorf("%s: move latest: exit %d, npm ran\n%s\nwant %d,\n%s\n%s%s", c.name, r.code, log, c.moveCode, c.adds, r.stdout, r.stderr)
 		}
-		checkNpmAuth(t, c.name, r, strings.Contains(c.tag, "-"))
-		// The check has no token: npm dist-tag add would fail.
-		delete(env, npmTokenEnv)
+		checkNpmAuth(t, c.name, r)
+		// The check has setup-node's stand-in, not the token: npm dist-tag add would fail.
+		maps.Copy(env, setupNodeEnv(dir))
 		k := runStep(t, wf, "npm", npmDistTags, dir, env, stubs)
 		if k.code != c.checkCode {
 			t.Errorf("%s: check: exit %d, want %d:\n%s%s", c.name, k.code, c.checkCode, k.stdout, k.stderr)

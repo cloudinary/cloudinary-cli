@@ -24,6 +24,7 @@
         with:
           node-version: "24.22.3"
           package-manager-cache: false
+          registry-url: "https://registry.npmjs.org"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: signed
@@ -79,8 +80,6 @@
         env:
           NODE_AUTH_TOKEN: ${{ secrets.SDK_NPM_AUTH_TOKEN }}
         run: |
-          npmrc="$RUNNER_TEMP/npm-publish.npmrc"
-          printf '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}\n' >"$npmrc"
           case "$TAG" in *-*) dist_tag=next ;; *) dist_tag=latest ;; esac
           publish() {
             set -- $(tar -xOzf "$1" package/package.json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["name"], d["version"])') "$1"
@@ -93,7 +92,7 @@
               fi
               echo "$1@$2 is already published with the same contents; skipped"
             else
-              NPM_CONFIG_USERCONFIG="$npmrc" npm publish "$3" --provenance --access public --tag "$dist_tag"
+              npm publish "$3" --provenance --access public --tag "$dist_tag"
             fi
           }
           main=""
@@ -118,8 +117,6 @@
             *-*) ;;
             *) echo "$TAG is a final release, published as latest: no dist-tag to move"; exit 0 ;;
           esac
-          npmrc="$RUNNER_TEMP/npm-publish.npmrc"
-          printf '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}\n' >"$npmrc"
           # Platform packages first, the main package last, as they were published.
           names=()
           versions=()
@@ -170,7 +167,7 @@
             )
             echo "$name: ${decision#*: }"
             case "$decision" in
-              move:*) NPM_CONFIG_USERCONFIG="$npmrc" npm dist-tag add "$name@$version" latest ;;
+              move:*) npm dist-tag add "$name@$version" latest ;;
               keep:*) ;;
               *) echo "$name: no decision" >&2; exit 1 ;;
             esac
