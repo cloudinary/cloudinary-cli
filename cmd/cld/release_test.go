@@ -1259,11 +1259,12 @@ func TestReleaseWorkflow(t *testing.T) {
 		t.Error("the homebrew job does not need a checked notarisation")
 	}
 	// A file already published is skipped only when it is this run's (TestReleasePyPIScript and
-	// TestReleaseNPMScript run these steps).
+	// TestReleaseNPMScript run these steps; TestReleaseNPMDistTagScripts runs npm's dist-tag rule
+	// and check).
 	if !strings.Contains(jobs["pypi"], "is on PyPI with the same SHA-256; skipped") || !strings.Contains(jobs["pypi"], "sys.exit(") {
 		t.Error("the pypi job does not skip only identical files already published")
 	}
-	if !strings.Contains(jobs["npm"], "is already published with the same contents; skipped") || !strings.Contains(jobs["npm"], "latest points at the pre-release") {
+	if !strings.Contains(jobs["npm"], "is already published with the same contents; skipped") || !strings.Contains(jobs["npm"], "not the highest pre-release") {
 		t.Error("the npm job does not skip published versions or check latest")
 	}
 	if !strings.Contains(jobs["dry-run"], "    if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'\n") ||

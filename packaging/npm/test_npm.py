@@ -292,68 +292,6 @@ class Generator(unittest.TestCase):
         self.assertNotIn("stale", os.listdir(out))
         self.assertIn(bp.MARKER, os.listdir(out))
 
-    def test_placeholder(self):
-        params = rf.load_params()
-        main = params["CLD_NPM_PACKAGE"]
-        docs = "Documentation: https://github.com/%s/tree/%s#readme\n" % (params["CLD_RELEASE_REPO"], params["CLD_RELEASE_BRANCH"])
-        dirs = bp.build_placeholder(os.path.join(self.tmp, "placeholder"))
-        self.assertEqual(len(dirs), 7)
-        names = []
-        for d in dirs:
-            with open(os.path.join(d, "package.json")) as f:
-                m = json.load(f)
-            names.append(m["name"])
-            self.assertEqual(m["version"], "0.0.0")
-            self.assertEqual(m["publishConfig"], {"access": "public"})
-            for key in ("os", "cpu", "optionalDependencies", "dependencies", "scripts", "engines"):
-                self.assertNotIn(key, m)
-            with open(os.path.join(d, "README.md")) as f:
-                readme = f.read()
-            self.assertTrue(readme.startswith("# %s\n\n" % m["name"]), readme)
-            self.assertIn("npx %s@next" % main, readme)
-            self.assertTrue(readme.endswith(docs), readme)
-            if m["name"] == main:
-                self.assertEqual(m["description"], "Cloudinary CLI v2 (cld) is in public beta: install %s@next" % main)
-                self.assertEqual(m["files"], ["bin/cld.js", "README.md"])
-                self.assertEqual(m["bin"], {"cld": "bin/cld.js"})
-                self.assertIn("is in public beta. It has no final release yet, so this\nversion of the package is a placeholder", readme)
-                self.assertIn("    npm install -g %s@next\n" % main, readme)
-                self.assertIn("`%s@%s`" % (main, params["CLD_FIRST_PRERELEASE"][1:]), readme)
-            else:
-                self.assertEqual(m["description"], "Placeholder for %s, which is in public beta: install %s@next" % (main, main))
-                self.assertEqual(m["files"], ["README.md"])
-                self.assertNotIn("bin", m)
-                self.assertIn("A placeholder for %s" % main, readme)
-        self.assertEqual(names[-1], main)
-        self.assertEqual(names[:-1], [bp.platform_name(main, goos, goarch) for goos, goarch in rf.TARGETS])
-        want_message = ("%s: the Cloudinary CLI v2 is in public beta and has no final release yet.\n"
-                        "To use the beta: npx %s@next\n" % (main, main))
-        r = subprocess.run(["node", os.path.join(dirs[-1], "bin", "cld.js"), "--version"], capture_output=True, text=True)
-        self.assertEqual(r.returncode, 1)
-        self.assertEqual(r.stdout, "")
-        self.assertEqual(r.stderr, want_message)
-
-        # As the workflow ships them: packed with npm pack, the tarballs hold no binary, and the
-        # main package's cld, installed from its tarball, prints the message and exits 1.
-        env = Env(os.path.join(self.tmp, "placeholder-npm"))
-        project = os.path.join(env.root, "project")
-        tarballs = pack_and_install(env, dirs, project)
-        self.assertEqual(sorted(tarballs), sorted(names))
-        for name, path in tarballs.items():
-            with tarfile.open(path) as t:
-                members = {m.name: m for m in t.getmembers()}
-                manifest = json.load(t.extractfile("package/package.json"))
-            self.assertEqual((manifest["name"], manifest["version"]), (name, "0.0.0"))
-            if name == main:
-                self.assertEqual(sorted(members), ["package/README.md", "package/bin/cld.js", "package/package.json"])
-                self.assertEqual(members["package/bin/cld.js"].mode & 0o111, 0o111)
-            else:
-                self.assertEqual(sorted(members), ["package/README.md", "package/package.json"])
-        r = env.run(["npx", "--no-install", "cld", "--version"], cwd=project, text=True)
-        self.assertEqual(r.returncode, 1)
-        self.assertEqual(r.stdout, "")
-        self.assertEqual(r.stderr, want_message)
-
     def test_internal_readme_is_refused(self):
         env = {k: v for k, v in os.environ.items() if k != rf.ALLOW_INTERNAL_README_ENV}
         r = subprocess.run([sys.executable, os.path.join(HERE, "build_packages.py"), "--tag", TAG, "--dist",

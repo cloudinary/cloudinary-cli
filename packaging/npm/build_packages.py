@@ -17,12 +17,6 @@ without its "v" (npm semver); a pre-release gets publishConfig.tag "next", so it
 published as `latest` by accident. Archives are checked against checksums.txt before they are
 read. The package name, repository and licence come from packaging/release.env.
 
---placeholder writes version 0.0.0 of the seven packages, holding no binary. The release
-workflow publishes each one, for a pre-release, to a name npm does not have yet, so that `latest`
-never points at a pre-release (npm makes the first version published under a name its `latest`).
-Until 2.0.0 is final, its README is the front page of the main package on npmjs.com, and its
-`cld` says how to run the beta and exits 1.
-
 The output directory is replaced only when this script made it (a marker file inside). README.md
 becomes the main package's description, so the build is refused while it carries the internal
 banner, unless CLD_ALLOW_INTERNAL_README=1 (a rehearsal).
@@ -85,40 +79,6 @@ def publish_config(tag):
 # the marker is there (or the directory is empty), so it never removes a directory it did not make.
 MARKER = ".cld-npm-packages"
 
-PLACEHOLDER_LAUNCHER = """#!/usr/bin/env node
-// A placeholder: version 0.0.0 holds the package name and npm's `latest` dist-tag until the
-// first final release, so `npx %(main)s` does not run a pre-release.
-'use strict';
-process.stderr.write(%(message)s);
-process.exit(1);
-"""
-
-PLACEHOLDER_MESSAGE = ("%(main)s: the Cloudinary CLI v2 is in public beta and has no final release yet.\n"
-                       "To use the beta: npx %(main)s@next\n")
-
-PLACEHOLDER_README = """# %(main)s
-
-The Cloudinary CLI, version 2 (`cld`), is in public beta. It has no final release yet, so this
-version of the package is a placeholder and installs nothing.
-
-To use the beta:
-
-    npx %(main)s@next --version
-    npm install -g %(main)s@next
-
-Commands and output may change before 2.0.0. In scripts, pin a version, such as
-`%(main)s@%(first)s`.
-
-Documentation: %(docs)s
-"""
-
-PLACEHOLDER_PLATFORM_README = """# %(name)s
-
-A placeholder for %(main)s, the Cloudinary CLI v2, which is in public beta: `npx %(main)s@next`.
-
-Documentation: %(docs)s
-"""
-
 
 def prepare_out(out):
     """Empties out/ when this script made it, or makes it; refuses any other directory."""
@@ -132,45 +92,6 @@ def prepare_out(out):
     os.makedirs(out)
     with open(os.path.join(out, MARKER), "w") as f:
         f.write("made by packaging/npm/build_packages.py; replaced on the next run\n")
-
-
-def build_placeholder(out, params=None):
-    """Writes version 0.0.0 of the main package and the six platform packages, holding no
-    binary, for the release workflow to publish to the names npm does not have yet. Returns
-    their directories, the main package last."""
-    params = params or rf.load_params()
-    main = params["CLD_NPM_PACKAGE"]
-    values = {
-        "main": main,
-        "first": rf.npm_version(params["CLD_FIRST_PRERELEASE"]),
-        "docs": "https://github.com/%s/tree/%s#readme" % (params["CLD_RELEASE_REPO"], params["CLD_RELEASE_BRANCH"]),
-    }
-    prepare_out(out)
-    dirs = []
-    names = [platform_name(main, goos, goarch) for goos, goarch in rf.TARGETS] + [main]
-    for name in names:
-        d = os.path.join(out, dir_name(name))
-        os.makedirs(d)
-        readme = PLACEHOLDER_README if name == main else PLACEHOLDER_PLATFORM_README
-        with open(os.path.join(d, "README.md"), "w", encoding="utf-8", newline="\n") as f:
-            f.write(readme % dict(values, name=name))
-        manifest = {"name": name}
-        manifest.update(common_fields(params, "0.0.0"))
-        if name == main:
-            description = "Cloudinary CLI v2 (cld) is in public beta: install %s@next" % main
-        else:
-            description = "Placeholder for %s, which is in public beta: install %s@next" % (main, main)
-        manifest.update({"description": description, "files": ["README.md"],
-                         "publishConfig": {"access": "public"}})
-        if name == main:
-            os.makedirs(os.path.join(d, "bin"))
-            with open(os.path.join(d, "bin", "cld.js"), "w", encoding="utf-8", newline="\n") as f:
-                f.write(PLACEHOLDER_LAUNCHER % {"main": main, "message": json.dumps(PLACEHOLDER_MESSAGE % {"main": main})})
-            os.chmod(os.path.join(d, "bin", "cld.js"), 0o755)
-            manifest.update({"bin": {"cld": "bin/cld.js"}, "files": ["bin/cld.js", "README.md"]})
-        write_json(os.path.join(d, "package.json"), manifest)
-        dirs.append(d)
-    return dirs
 
 
 def build(dist, tag, out, dist_version=None, params=None):
@@ -240,21 +161,15 @@ def build(dist, tag, out, dist_version=None, params=None):
 def main(argv=None):
     p = argparse.ArgumentParser(prog=PROG, description="Build the npm packages from the release archives.")
     p.add_argument("--tag", help="the release tag, such as v2.0.0-beta.1")
-    p.add_argument("--placeholder", action="store_true",
-                   help="write version 0.0.0 of every package, holding no binary (the release workflow "
-                   "publishes it to a name npm does not have yet)")
     p.add_argument("--dist", default=os.path.join(rf.ROOT, "dist"), help="goreleaser's dist directory")
-    p.add_argument("--out", help="where to write the packages (default: <dist>/npm, or <dist>/npm-placeholder); "
+    p.add_argument("--out", help="where to write the packages (default: <dist>/npm); "
                    "replaced if this script made it")
     p.add_argument("--dist-version", help="the version in the archive names, when not the tag's (a snapshot); auto: the one version in dist")
     args = p.parse_args(argv)
-    if args.placeholder == bool(args.tag):
-        p.error("give --tag, or --placeholder")
+    if not args.tag:
+        p.error("give --tag")
     try:
-        if args.placeholder:
-            dirs = build_placeholder(args.out or os.path.join(args.dist, "npm-placeholder"))
-        else:
-            dirs = build(args.dist, args.tag, args.out or os.path.join(args.dist, "npm"), args.dist_version)
+        dirs = build(args.dist, args.tag, args.out or os.path.join(args.dist, "npm"), args.dist_version)
         for d in dirs:
             print(d)
     except (rf.ReleaseError, OSError) as e:

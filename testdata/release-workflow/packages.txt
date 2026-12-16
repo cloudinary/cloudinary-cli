@@ -64,13 +64,6 @@
           mkdir -p "$RUNNER_TEMP/packages/npm-pack" "$RUNNER_TEMP/packages/pip"
           cp dist/pip/*.whl "$RUNNER_TEMP/packages/pip/"
           for d in dist/npm/*/; do npm pack --pack-destination "$RUNNER_TEMP/packages/npm-pack" "$d"; done
-      # Version 0.0.0 of the seven npm names, holding no binary, for the npm job to publish to a
-      # name npm does not have yet (test_npm.py, above, packs and runs them).
-      - name: Build and pack the npm placeholders
-        run: |
-          python3 packaging/npm/build_packages.py --placeholder --out dist/npm-placeholder
-          mkdir -p "$RUNNER_TEMP/packages/npm-placeholder"
-          for d in dist/npm-placeholder/*/; do npm pack --pack-destination "$RUNNER_TEMP/packages/npm-placeholder" "$d"; done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages
