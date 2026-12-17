@@ -26,8 +26,10 @@ curl -fsSL https://raw.githubusercontent.com/cloudinary/cloudinary-cli/v2/script
 
 Before unpacking, it checks the archive against the release's SHA-256 checksums (and SHA-512,
 when the release has them) and, when the GitHub CLI is installed and signed in, its build
-provenance with `gh attestation verify`; without the GitHub CLI it says the provenance was not
-checked and goes on, unless you add `--require-attestation`.
+provenance with `gh attestation verify`; without the GitHub CLI it goes on with the checksums
+alone, unless you add `--require-attestation`. When it is done it says where `cld` is and what was
+verified; `--verbose` shows each check in full, and why any was skipped. `--quiet` hides the
+progress lines.
 
 pip (`--pre` is needed while 2.0 is a pre-release; without it pip installs the 1.x Python CLI):
 

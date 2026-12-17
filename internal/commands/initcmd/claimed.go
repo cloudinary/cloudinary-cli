@@ -2,7 +2,6 @@ package initcmd
 
 import (
 	"errors"
-	"strings"
 
 	"github.com/cloudinary/cloudinary-cli/v2/internal/commands/assets"
 	"github.com/cloudinary/cloudinary-cli/v2/internal/commands/configcmd"
@@ -10,7 +9,6 @@ import (
 	"github.com/cloudinary/cloudinary-cli/v2/internal/core/config"
 	"github.com/cloudinary/cloudinary-cli/v2/internal/core/output"
 	"github.com/cloudinary/cloudinary-cli/v2/internal/core/runctx"
-	"github.com/cloudinary/cloudinary-cli/v2/internal/core/shellword"
 )
 
 // markClaimed is cld init --mark-claimed: a person says the claimable cloud of the configuration in
@@ -128,30 +126,14 @@ func claimedCredsError(goos string, err error) error {
 			"Run cld init to set up credentials; once a person has claimed the cloud it creates, run cld init --mark-claimed.")
 	}
 	if names, ok := config.SavedWithoutDefault(err); ok {
-		if len(names) > 3 {
-			names = names[:3]
-		}
-		listed := "cld config -ls lists them"
-		if q, ok := quoted(goos, names); ok {
-			listed = strings.Join(q, ", ")
+		listed, ok := config.NoDefaultNames(goos, names)
+		if !ok {
+			listed = "cld config -ls lists them"
 		}
 		return usage("Configurations are saved, but none is the default, so cld init --mark-claimed cannot tell which one to record.",
 			"Name it: cld init --mark-claimed --profile <name> ("+listed+").")
 	}
 	return err
-}
-
-// quoted returns names, each shell-quoted for goos, as a new slice; false when one cannot be
-// written safely there (shellword).
-func quoted(goos string, names []string) ([]string, bool) {
-	out := make([]string, len(names))
-	for i, n := range names {
-		var ok bool
-		if out[i], ok = shellword.Quote(goos, n); !ok {
-			return nil, false
-		}
-	}
-	return out, true
 }
 
 // goneError is the check's error for --mark-claimed. When gone (the service's own 401 past the

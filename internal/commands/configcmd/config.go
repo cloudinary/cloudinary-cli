@@ -46,7 +46,8 @@ const Short = "Show, list and save configurations, and choose the default."
 
 // Long is the text help shown after the summary.
 const Long = `One action per command:
-  (none)                       Show the configuration in use
+  (none)                       Show the configuration in use; when configurations are saved
+                               but none is the default, the error names them
   -ls                          List the saved configurations, the environment and -c
   -s <name>                    Show one saved configuration
   -n <name> <address>          Save an address under a name (checked with the service first)

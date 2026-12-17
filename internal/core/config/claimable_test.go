@@ -147,3 +147,50 @@ func TestInitLock(t *testing.T) {
 		_ = r2()
 	}
 }
+
+// The error for saved configurations with none chosen says so, with the fix naming cld config -d
+// and up to three of the names, from either file (the old CLI's config.json included), quoted
+// for the platform; more names, or one that cannot be written safely, point to cld config -ls.
+// It stays AUTH_MISSING.
+func TestSavedWithoutDefaultError(t *testing.T) {
+	t.Parallel()
+	const msg = "Configurations are saved, but none is the default, so no credentials were found to use."
+	cases := []struct {
+		name, goos, old, profiles, fix string
+	}{
+		{"old file only", "linux", `{"work": "cloudinary://1:abcdefgh@w"}`, "",
+			"Make one the default with cld config -d <name> (work), or pass --profile <name> to use one for a single command."},
+		{"both files", "linux", `{"work": "cloudinary://1:abcdefgh@w"}`,
+			`{"version":1,"default":"","profiles":{"staging":{"address":"cloudinary://1@s","store":"keychain"}},"signin_profiles":{}}`,
+			"Make one the default with cld config -d <name> (work, staging), or pass --profile <name> to use one for a single command."},
+		{"more than three", "linux", `{"a1": "cloudinary://1:abcdefgh@a", "b2": "cloudinary://1:abcdefgh@b", "c3": "cloudinary://1:abcdefgh@c", "d4": "cloudinary://1:abcdefgh@d"}`, "",
+			"Make one the default with cld config -d <name> (a1, b2, c3; cld config -ls lists all 4), or pass --profile <name> to use one for a single command."},
+		{"quoted", "linux", `{"my work": "cloudinary://1:abcdefgh@w"}`, "",
+			"Make one the default with cld config -d <name> ('my work'), or pass --profile <name> to use one for a single command."},
+		{"cannot be written", "windows", `{"a\"b": "cloudinary://1:abcdefgh@w"}`, "",
+			"Make one the default with cld config -d <name> (cld config -ls lists them), or pass --profile <name> to use one for a single command."},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			home := t.TempDir()
+			dir := filepath.Join(home, ".cloudinary-cli")
+			_ = os.MkdirAll(dir, 0o700)
+			_ = os.WriteFile(filepath.Join(dir, "config.json"), []byte(c.old), 0o600)
+			if c.profiles != "" {
+				_ = os.WriteFile(filepath.Join(dir, ProfilesFileName), []byte(c.profiles), 0o600)
+			}
+			_, err := Resolve(Inputs{HomeDir: home, GOOS: c.goos})
+			var e *clierr.Error
+			if !errors.As(err, &e) {
+				t.Fatalf("not a *clierr.Error: %v", err)
+			}
+			if e.Code != clierr.AuthMissing || e.Message != msg || e.Fix != c.fix {
+				t.Errorf("got %v (fix %q), want fix %q", err, e.Fix, c.fix)
+			}
+			if _, ok := SavedWithoutDefault(err); !ok {
+				t.Error("not SavedWithoutDefault")
+			}
+		})
+	}
+}

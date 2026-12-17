@@ -163,11 +163,64 @@ elif ! "$dir/cld" --version >/dev/null 2>&1; then
 	bad "installed cld does not run --version"
 else
 	case "$out" in
-	"installed cld $version ($host_os/$host_arch) to $dir/cld"*) clean && pass ;;
+	"cld $version is installed ($dir/cld)
+Verified: checksum
+"*"
+Run cld init to get started, or cld --help.") clean && pass ;;
 	*) bad "stdout: $out" ;;
 	esac
 fi
 case "$out" in *"is not on PATH"*) ;; *) bad "no PATH note for a directory not on PATH: $out" ;; esac
+
+# The short ending: at most three lines besides the notes on PATH the user must act on.
+case_name="the ending is short: where cld is, what was verified, what to run"
+run "$release"
+lines=$(printf '%s\n' "$out" | grep -c -v '^note: .* PATH' || true)
+if [ "$code" -ne 0 ]; then
+	bad "exit code $code: $err"
+elif [ "$lines" -gt 3 ]; then
+	bad "$lines lines besides PATH notes: $out"
+else
+	case "$out" in *"not checked"* | *"verified the"*) bad "detail without --verbose: $out" ;; *) clean && pass ;; esac
+fi
+
+case_name="a line per step on stderr, none on stdout, uncoloured when stderr is not a terminal"
+run "$release"
+esc=$(printf '\033')
+if [ "$code" -ne 0 ]; then
+	bad "exit code $code: $err"
+elif [ "$err" != "Copying cld $version for $host_os/$host_arch from $release...
+Checking the archive...
+Installing to $dir..." ]; then
+	bad "stderr: $err"
+else
+	case "$out" in *...* | *"$esc"*) bad "step lines or colour on stdout: $out" ;; *) clean && pass ;; esac
+fi
+
+case_name="--quiet: no step lines, the same ending"
+run "$release" --quiet
+if [ "$code" -ne 0 ]; then bad "exit code $code: $err"; elif [ -n "$err" ]; then bad "stderr: $err"; else
+	case "$out" in "cld $version is installed ($dir/cld)
+Verified: checksum"*) clean && pass ;; *) bad "stdout: $out" ;; esac
+fi
+
+case_name="CLD_INSTALL_QUIET=1 is --quiet"
+CLD_INSTALL_QUIET=1
+export CLD_INSTALL_QUIET
+run "$release"
+unset CLD_INSTALL_QUIET
+if [ "$code" -eq 0 ] && [ -z "$err" ]; then clean && pass; else bad "exit code $code, stderr: $err"; fi
+
+case_name="--quiet still reports a failure"
+run "$release" --quiet --version 9.9.9
+failed "no cld_9.9.9_${host_os}_${host_arch}.tar.gz"
+
+case_name="--verbose: each check in full instead of the Verified line"
+run "$release" --verbose
+case "$out" in "cld $version is installed ($dir/cld)
+verified the SHA-256 checksum of $own_archive
+"*) if [ "$code" -eq 0 ]; then clean && pass; else bad "exit $code: $err"; fi ;; *) bad "stdout: $out" ;; esac
+case "$out" in *Verified:*) bad "Verified line with --verbose: $out" ;; esac
 
 case_name="no checksums.sha512.txt (an older release): installs, and says nothing about SHA-512"
 run "$release"
@@ -194,8 +247,13 @@ if [ "$code" -ne 0 ]; then
 elif ! cmp -s "$bin" "$dir/cld"; then
 	bad "installed file differs from the binary in the archive"
 else
-	case "$out" in *"verified the SHA-256 and SHA-512 checksums of $own_archive"*) clean && pass ;; *) bad "stdout: $out" ;; esac
+	case "$out" in *"Verified: checksums
+"*) clean && pass ;; *) bad "stdout: $out" ;; esac
 fi
+
+case_name="checksums.sha512.txt present, --verbose: both checksums named"
+run "$release512" --verbose
+case "$out" in *"verified the SHA-256 and SHA-512 checksums of $own_archive"*) if [ "$code" -eq 0 ]; then clean && pass; else bad "exit $code: $err"; fi ;; *) bad "stdout: $out" ;; esac
 
 case_name="SHA-512 mismatch installs nothing"
 bad512="$work/bad512-release"
@@ -346,10 +404,20 @@ mac() {
 
 case_name="macOS: the signature and Team ID are checked when a Team ID is set"
 mac ok ABCDE12345
+case "$out" in *"Verified: checksum, signature"*) if [ "$code" -eq 0 ]; then clean && pass; else bad "exit $code: $err"; fi ;; *) bad "exit $code, stdout: $out, stderr: $err" ;; esac
+case "$err" in *"Checking the signature..."*) ;; *) bad "no step line for the signature: $err" ;; esac
+
+case_name="macOS: the signature check in full with --verbose"
+mac ok ABCDE12345 --verbose
 case "$out" in *"verified the signature of cld (Team ID ABCDE12345)"*) if [ "$code" -eq 0 ]; then clean && pass; else bad "exit $code: $err"; fi ;; *) bad "exit $code, stdout: $out, stderr: $err" ;; esac
 
-case_name="macOS: no Team ID set, the signature is not checked, and the run says so"
+case_name="macOS: no Team ID set: the signature is not checked, and only --verbose says so"
 mac ok ""
+case "$out$err" in *signature*) bad "mentions the signature without --verbose: $out $err" ;; *"Verified: checksum
+"*) if [ "$code" -eq 0 ]; then clean && pass; else bad "exit $code: $err"; fi ;; *) bad "stdout: $out" ;; esac
+
+case_name="macOS: no Team ID set, --verbose says the signature was not checked"
+mac ok "" --verbose
 case "$out" in *"note: signature not checked: no Apple Team ID is configured"*) if [ "$code" -eq 0 ]; then clean && pass; else bad "exit $code: $err"; fi ;; *) bad "stdout: $out" ;; esac
 
 case_name="macOS: a signature that does not verify installs nothing"
@@ -561,7 +629,7 @@ run_gh() {
 installed() {
 	if [ "$code" -ne 0 ]; then bad "exit code $code: $err"; return; fi
 	if ! cmp -s "$bin" "$dir/cld" || [ "$(ls -A "$dir")" != cld ]; then bad "install dir holds: $(ls -A "$dir")"; return; fi
-	case "$out" in "installed cld $1 ($host_os/$host_arch) to $dir/cld"*) ;; *)
+	case "$out" in "cld $1 is installed ($dir/cld)"*) ;; *)
 		bad "stdout: $out"
 		return
 		;;
@@ -576,7 +644,13 @@ installed() {
 
 case_name="GitHub Releases by default: the newest final release that carries cld"
 run_gh ok
-installed 1.2.3 "verified the build provenance of cld_1.2.3_${host_os}_${host_arch}.tar.gz"
+installed 1.2.3 "Verified: checksum, build provenance
+"
+case "$err" in "Finding the latest release...
+Downloading cld 1.2.3 for $host_os/$host_arch...
+Checking the download...
+Checking the build provenance with gh...
+Installing to $dir...") ;; *) bad "stderr: $err" ;; esac
 case "$requests" in *"/api/repos/$gh_repo/releases?per_page=100"*) ;; *) bad "no API request: $requests" ;; esac
 case "$(cat "$work/gh-args")" in *"attestation verify "*"/cld_1.2.3_${host_os}_${host_arch}.tar.gz --repo $gh_repo --signer-workflow $gh_repo/.github/workflows/release.yml --source-ref refs/tags/v1.2.3"*) ;; *)
 	bad "gh args: $(cat "$work/gh-args")"
@@ -585,13 +659,25 @@ esac
 
 case_name="GitHub Releases without checksums.sha512.txt (HTTP 404): installs, and says nothing about SHA-512"
 run_gh ok --version 1.2.3
-installed 1.2.3 "verified the build provenance"
+installed 1.2.3 "Verified: checksum, build provenance"
 case "$out$err" in *SHA-512* | *sha512*) bad "mentions SHA-512: $out $err" ;; esac
 case "$requests" in *"/v1.2.3/checksums.sha512.txt"*) ;; *) bad "checksums.sha512.txt was not asked for: $requests" ;; esac
 
 case_name="GitHub Releases with checksums.sha512.txt: both checksums are checked"
 run_gh ok --version 3.3.3
-installed 3.3.3 "verified the SHA-256 and SHA-512 checksums of cld_3.3.3_${host_os}_${host_arch}.tar.gz"
+installed 3.3.3 "Verified: checksums, build provenance"
+
+case_name="GitHub Releases, --verbose: each check in full"
+run_gh ok --version 3.3.3 --verbose
+installed 3.3.3 "verified the SHA-256 and SHA-512 checksums of cld_3.3.3_${host_os}_${host_arch}.tar.gz
+verified the build provenance of cld_3.3.3_${host_os}_${host_arch}.tar.gz (workflow $gh_repo/.github/workflows/release.yml, tag v3.3.3)"
+
+case_name="CLD_INSTALL_VERBOSE=1 is --verbose"
+CLD_INSTALL_VERBOSE=1
+export CLD_INSTALL_VERBOSE
+run_gh ok --version 3.3.3
+unset CLD_INSTALL_VERBOSE
+installed 3.3.3 "verified the build provenance of cld_3.3.3_${host_os}_${host_arch}.tar.gz"
 
 case_name="a SHA-512 mismatch from GitHub installs nothing, and gh is not asked"
 run_gh ok --version 3.3.4
@@ -600,27 +686,41 @@ if [ -s "$work/gh-args" ]; then bad "gh ran before the checksums passed: $(cat "
 
 case_name="--pre takes the newest pre-release"
 run_gh ok --pre
-installed 2.1.0-beta.1 "verified the build provenance"
+installed 2.1.0-beta.1 "Verified: checksum, build provenance"
+case "$err" in "Finding the latest release (pre-releases included)..."*) ;; *) bad "stderr: $err" ;; esac
 
 case_name="--version skips the API"
 run_gh ok --version v2.1.0-beta.1
-installed 2.1.0-beta.1 "verified the build provenance"
+installed 2.1.0-beta.1 "Verified: checksum, build provenance"
+case "$err" in *Finding*) bad "a lookup step without a lookup: $err" ;; esac
 case "$requests" in *"/api/"*) bad "listed releases: $requests" ;; esac
 
 case_name="a pretty-printed API listing"
 run_gh ok --from github:acme/pretty
-installed 1.2.3 "verified the build provenance"
+installed 1.2.3 "Verified: checksum, build provenance"
 
-case_name="without gh the provenance is not checked, and the run says so"
+case_name="without gh the provenance is not checked, and only the Verified line shows it"
 run_gh none
+installed 1.2.3 "Verified: checksum
+"
+case "$out$err" in *provenance*) bad "mentions the provenance without --verbose: $out $err" ;; esac
+
+case_name="without gh, --verbose says the provenance was not checked"
+run_gh none --verbose
 installed 1.2.3 "note: build provenance not checked: the GitHub CLI (gh) is not installed"
 
-case_name="gh not signed in"
-run_gh unsigned
+case_name="gh not signed in, --verbose"
+run_gh unsigned --verbose
 installed 1.2.3 "note: build provenance not checked: gh is not signed in"
 
-case_name="a gh too old for the attestation flags: not checked, and the run says so"
-run_gh old
+case_name="gh not signed in: nothing about it without --verbose"
+run_gh unsigned
+installed 1.2.3 "Verified: checksum
+"
+case "$out$err" in *"not checked"* | *"not signed in"*) bad "a note without --verbose: $out $err" ;; esac
+
+case_name="a gh too old for the attestation flags: not checked, and --verbose says so"
+run_gh old --verbose
 installed 1.2.3 "note: build provenance not checked: this gh is too old"
 case "$(cat "$work/gh-args")" in *"attestation verify /"*) bad "an old gh was asked to verify: $(cat "$work/gh-args")" ;; esac
 
@@ -641,7 +741,7 @@ failed "it is required: gh is not signed in"
 
 case_name="--require-attestation with gh that verifies"
 run_gh ok --require-attestation
-installed 1.2.3 "verified the build provenance"
+installed 1.2.3 "Verified: checksum, build provenance"
 
 case_name="a GitHub address over plain http to another machine is refused"
 saved_base="$base"
@@ -675,6 +775,229 @@ failed "cannot list the releases of acme/absent"
 case_name="not a GitHub repository"
 run_gh ok --from github:noslash
 failed "not a GitHub repository: github:noslash"
+
+# The download tools' flags, with a fake curl and a fake wget that record their arguments and
+# serve https://fake.invalid/<path> from the local server's files. Nothing reaches the network.
+mkdir -p "$work/fakecurl" "$work/fakewget"
+cat >"$work/fakecurl/curl" <<'EOF_FAKE'
+#!/bin/sh
+# A fake curl or wget, by the name it runs as. FAKE_WGET=busybox: a wget with no --show-progress.
+name=${0##*/}
+printf '%s %s\n' "$name" "$*" >>"$FAKE_LOG"
+if [ "$name" = wget ] && [ "${1:-}" = --help ]; then
+	if [ "${FAKE_WGET:-wget}" = busybox ]; then
+		echo "BusyBox v1.36.1 multi-call binary."
+		echo "Usage: wget [-cqS] [--max-redirect NUM] [-O FILE] URL..."
+		exit 1
+	fi
+	echo "  -q,  --quiet                     quiet (no output)"
+	echo "       --show-progress             display the progress bar in any verbosity mode"
+	exit 0
+fi
+out="" url="" w="" headers=0
+while [ $# -gt 0 ]; do
+	case "$1" in
+	-o | -O)
+		out="$2"
+		shift 2
+		;;
+	-w)
+		w=1
+		shift 2
+		;;
+	--proto | --proto-redir | --max-redirs) shift 2 ;;
+	-S)
+		headers=1
+		shift
+		;;
+	-*) shift ;;
+	*)
+		url="$1"
+		shift
+		;;
+	esac
+done
+code=404
+case "$url" in
+https://fake.invalid/*)
+	path=${url#https://fake.invalid/}
+	path=${path%%\?*}
+	if [ -f "$FAKE_ROOT/$path" ]; then cp "$FAKE_ROOT/$path" "$out" && code=200; fi
+	;;
+esac
+if [ "$name" = curl ]; then
+	if [ -n "$w" ]; then
+		printf '%s' "$code"
+		exit 0
+	fi
+	[ "$code" = 200 ] || exit 22
+	exit 0
+fi
+if [ "$headers" = 1 ]; then printf '  HTTP/1.1 %s\n' "$code" >&2; fi
+[ "$code" = 200 ] || exit 8
+EOF_FAKE
+chmod 0755 "$work/fakecurl/curl"
+cp "$work/fakecurl/curl" "$work/fakewget/wget"
+# A PATH without curl, for wget: the tools install.sh and the fake use, and nothing else.
+mkdir -p "$work/nocurl"
+for t in uname mktemp rm awk sed cut sha256sum sha512sum shasum tar gzip mkdir cp chmod mv ls dd grep; do
+	p=$(command -v "$t" 2>/dev/null) || continue
+	ln -s "$p" "$work/nocurl/$t"
+done
+shell_path=$(command -v "$shell")
+# A terminal for stderr: script(1), in its BSD (macOS) or its util-linux form.
+tty_form=""
+# Each form is taken only when it ran the command (an older util-linux script ignores the BSD
+# form's command and starts a shell instead).
+if script -q /dev/null printf 'tty probe' </dev/null 2>/dev/null | grep -q 'tty probe'; then
+	tty_form=bsd
+elif script -qec "printf 'tty probe'" /dev/null </dev/null 2>/dev/null | grep -q 'tty probe'; then
+	tty_form=util-linux
+else
+	echo "install_test.sh: script(1) is needed to run install.sh on a terminal" >&2
+	exit 2
+fi
+q() { printf "'%s'" "$1"; }
+
+# run_fake <curl, wget or busybox> <pipe or tty> <args...>: install.sh from GitHub Releases at
+# https://fake.invalid, through the fake curl or wget (busybox: a wget with no --show-progress),
+# with no gh. With tty, stdin and stderr are a terminal; stdout is a file either way. Sets what
+# run sets (err is what the terminal showed), and fetches (the tool's arguments, a line per run).
+# FAKE_TERM and FAKE_NO_COLOR set TERM and NO_COLOR.
+run_fake() {
+	kind="$1" mode="$2"
+	shift 2
+	n=$((${n:-0} + 1))
+	home="$work/home$n"
+	tmpd="$work/tmp$n"
+	dir="$work/bin$n"
+	mkdir -p "$home" "$tmpd"
+	: >"$work/fetches"
+	fpath="$work/fakecurl:$PATH"
+	[ "$kind" = curl ] || fpath="$work/fakewget:$work/nocurl"
+	{
+		printf '#!/bin/sh\n'
+		printf 'HOME=%s TMPDIR=%s PATH=%s TERM=%s NO_COLOR=%s ' "$(q "$home")" "$(q "$tmpd")" "$(q "$fpath")" \
+			"$(q "${FAKE_TERM:-xterm}")" "$(q "${FAKE_NO_COLOR:-}")"
+		printf 'CLD_INSTALL_FROM= CLD_INSTALL_GITHUB_API=https://fake.invalid/api CLD_INSTALL_GITHUB_URL=https://fake.invalid/dl '
+		printf 'CLD_INSTALL_GH=%s FAKE_ROOT=%s FAKE_LOG=%s FAKE_WGET=%s ' "$(q "$work/no-such-gh")" "$(q "$gh_root")" \
+			"$(q "$work/fetches")" "$kind"
+		printf 'exec %s %s --dir %s' "$(q "$shell_path")" "$(q "$install_sh")" "$(q "$dir")"
+		for a in "$@"; do printf ' %s' "$(q "$a")"; done
+		printf ' >%s\n' "$(q "$work/out")"
+	} >"$work/runner"
+	set +e
+	if [ "$mode" = pipe ]; then
+		sh "$work/runner" 2>"$work/err" </dev/null
+	elif [ "$tty_form" = bsd ]; then
+		script -q /dev/null sh "$work/runner" </dev/null >"$work/err" 2>&1
+	else
+		script -qec "sh $(q "$work/runner")" /dev/null </dev/null >"$work/err" 2>&1
+	fi
+	code=$?
+	set -e
+	out=$(cat "$work/out")
+	err=$(cat "$work/err")
+	fetches=$(cat "$work/fetches")
+}
+fake_archive="cld_1.2.3_${host_os}_${host_arch}.tar.gz"
+# fetch_of <name>: the fake's line for the download whose address (the last argument) ends in
+# /<name>.
+fetch_of() { printf '%s\n' "$fetches" | awk -v n="/$1" '{ u = $NF } length(u) >= length(n) && substr(u, length(u) - length(n) + 1) == n { print; exit }'; }
+esc=$(printf '\033')
+
+case_name="curl, stderr not a terminal: no progress bar, the https restrictions kept"
+run_fake curl pipe
+a=$(fetch_of "$fake_archive")
+c=$(fetch_of checksums.txt)
+if [ "$code" -ne 0 ]; then
+	bad "exit code $code: $err"
+else
+	case "$fetches" in *--progress-bar* | *-#*) bad "a progress bar off a terminal: $fetches" ;; *)
+		case "$a" in "curl -fSL -s --proto =https --proto-redir =https -o "*)
+			case "$c" in "curl -fSL -s --proto =https --proto-redir =https -o "*) clean && pass ;; *) bad "checksums.txt: $c" ;; esac
+			;;
+		*) bad "archive: $a" ;;
+		esac
+		;;
+	esac
+fi
+
+case_name="curl on a terminal: a progress bar for the archive only, and dimmed step lines"
+run_fake curl tty
+a=$(fetch_of "$fake_archive")
+c=$(fetch_of checksums.txt)
+if [ "$code" -ne 0 ]; then
+	bad "exit code $code: $err"
+else
+	case "$a" in "curl -fSL --progress-bar --proto =https --proto-redir =https -o "*)
+		case "$c" in "curl -fSL -s --proto =https --proto-redir =https -o "*)
+			case "$err" in *"${esc}[2mDownloading cld 1.2.3 for $host_os/$host_arch...${esc}[0m"*)
+				case "$out" in "cld 1.2.3 is installed ($dir/cld)"*) clean && pass ;; *) bad "stdout: $out" ;; esac
+				;;
+			*) bad "terminal: $err" ;;
+			esac
+			;;
+		*) bad "checksums.txt: $c" ;;
+		esac
+		;;
+	*) bad "archive: $a" ;;
+	esac
+fi
+case "$fetches" in *"releases?per_page=100"*) ;; *) bad "no release lookup: $fetches" ;; esac
+case "$(printf '%s\n' "$fetches" | grep -c -- --progress-bar)" in 1) ;; *) bad "progress bars: $fetches" ;; esac
+
+case_name="on a terminal with NO_COLOR: step lines without colour"
+FAKE_NO_COLOR=1
+run_fake curl tty
+FAKE_NO_COLOR=""
+case "$err" in *"$esc"*) bad "colour: $err" ;; *"Downloading cld 1.2.3"*) if [ "$code" -eq 0 ]; then clean && pass; else bad "exit $code: $err"; fi ;; *) bad "terminal: $err" ;; esac
+
+case_name="on a terminal with TERM=dumb: step lines without colour"
+FAKE_TERM=dumb
+run_fake curl tty
+FAKE_TERM=""
+case "$err" in *"$esc"*) bad "colour: $err" ;; *"Downloading cld 1.2.3"*) if [ "$code" -eq 0 ]; then clean && pass; else bad "exit $code: $err"; fi ;; *) bad "terminal: $err" ;; esac
+
+case_name="--quiet on a terminal: no progress bar and no step lines"
+run_fake curl tty --quiet
+case "$fetches" in *--progress-bar*) bad "a progress bar: $fetches" ;; *)
+	case "$err" in *Downloading* | *Installing*) bad "terminal: $err" ;; *) if [ "$code" -eq 0 ]; then clean && pass; else bad "exit $code: $err"; fi ;; esac
+	;;
+esac
+
+case_name="wget, stderr not a terminal: quiet, no progress bar"
+run_fake wget pipe
+a=$(fetch_of "$fake_archive")
+if [ "$code" -ne 0 ]; then bad "exit code $code: $err"; else
+	case "$fetches" in *--show-progress* | *"wget --help"*) bad "fetches: $fetches" ;; *)
+		case "$a" in "wget -q -O "*) clean && pass ;; *) bad "archive: $a" ;; esac
+		;;
+	esac
+fi
+
+case_name="wget on a terminal: its progress bar for the archive only"
+run_fake wget tty
+a=$(fetch_of "$fake_archive")
+c=$(fetch_of checksums.txt)
+if [ "$code" -ne 0 ]; then bad "exit code $code: $err"; else
+	case "$a" in "wget -q --show-progress -O "*)
+		case "$c" in "wget -q -O "*) clean && pass ;; *) bad "checksums.txt: $c" ;; esac
+		;;
+	*) bad "archive: $a" ;;
+	esac
+fi
+
+case_name="BusyBox wget on a terminal (no --show-progress): quiet, and it installs"
+run_fake busybox tty
+a=$(fetch_of "$fake_archive")
+if [ "$code" -ne 0 ]; then bad "exit code $code: $err"; elif ! cmp -s "$bin" "$dir/cld"; then bad "not installed"; else
+	case "$fetches" in *--show-progress*) bad "fetches: $fetches" ;; *"wget --help"*)
+		case "$a" in "wget -q -O "*) clean && pass ;; *) bad "archive: $a" ;; esac
+		;;
+	*) bad "wget was not asked for its options: $fetches" ;;
+	esac
+fi
 
 case_name="the release directory is unchanged"
 if [ "$(ls -l "$release")" = "$release_listing" ]; then pass; else bad "release directory changed"; fi
