@@ -284,7 +284,7 @@ func (o *Options) Run(rc *runctx.Context, _ []string) (output.Result, error) {
 	if err == nil {
 		return o.existing(rc, creds)
 	}
-	if err := o.mayCreate(err); err != nil {
+	if err := o.mayCreate(rc.GOOSName(), err); err != nil {
 		return output.Result{}, err
 	}
 	target, err := o.precheck(rc)
@@ -317,7 +317,7 @@ func (o *Options) Run(rc *runctx.Context, _ []string) (output.Result, error) {
 // are saved but none is chosen. Saved configurations with none chosen are USAGE without
 // --claimable; any other error (a partial environment, a broken file, a keychain without the
 // secret, a browser sign-in) is returned as it is: never provision over a broken setup.
-func (o *Options) mayCreate(err error) error {
+func (o *Options) mayCreate(goos string, err error) error {
 	if config.NothingConfigured(err) {
 		return nil
 	}
@@ -328,12 +328,12 @@ func (o *Options) mayCreate(err error) error {
 	if o.Claimable {
 		return nil
 	}
-	shown := names
-	if len(shown) > 3 {
-		shown = shown[:3]
+	listed, ok := config.NoDefaultNames(goos, names)
+	if !ok {
+		listed = "cld config -ls lists them"
 	}
 	e := clierr.New(clierr.Usage, "Configurations are saved, but none is the default, so cld init did not create a cloud.")
-	e.Fix = "Make one the default with cld config -d <name> (" + strings.Join(shown, ", ") +
+	e.Fix = "Make one the default with cld config -d <name> (" + listed +
 		"), or run cld init --claimable to create a claimable cloud anyway."
 	return e
 }
@@ -393,7 +393,7 @@ func (o *Options) createLocked(rc *runctx.Context, target *envTarget, replace st
 		o.waited = true
 		return o.existing(rc, creds)
 	default:
-		if err := o.mayCreate(err); err != nil {
+		if err := o.mayCreate(rc.GOOSName(), err); err != nil {
 			return output.Result{}, err
 		}
 	}

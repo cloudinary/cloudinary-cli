@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- When configurations are saved but none is the default, and nothing is set in the environment,
+  commands that need credentials (and `cld config` alone) now say so, instead of reporting that
+  no credentials were found. The fix names `cld config -d <name>` with the saved names, and
+  `--profile <name>`. Configurations from the Python CLI's config file count. The error code is
+  still `AUTH_MISSING` (exit 3).
+
 ## 2.0.0-beta.1 (2026-12-16)
 
 The first public pre-release of `cld` 2, a new Cloudinary CLI written in Go: one program with no

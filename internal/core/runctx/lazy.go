@@ -165,6 +165,7 @@ func (c *Context) resolve() (config.Credentials, error) {
 		URL:     c.CredentialsURL,
 		Getenv:  c.Getenv,
 		HomeDir: c.HomeDir,
+		GOOS:    c.GOOSName(),
 	})
 }
 

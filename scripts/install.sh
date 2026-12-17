@@ -4,7 +4,7 @@
 # before unpacking, and installs only the binary.
 #
 #   scripts/install.sh [--version <v>] [--pre] [--dir <install dir>] [--from <source>]
-#                      [--require-attestation] [--force]
+#                      [--require-attestation] [--force] [--quiet] [--verbose]
 #
 # --from is where the release files come from:
 #   github:<owner>/<repo>   that repository's GitHub Releases (the default, DEFAULT_FROM below)
@@ -23,7 +23,7 @@
 # damaged download, not a replaced release.
 # From GitHub Releases, the archive's build provenance is also checked with
 # `gh attestation verify`, bound to the release workflow and the tag, when the GitHub CLI is
-# installed and signed in; otherwise the script says so and goes on, unless
+# installed and signed in; otherwise it goes on without it (--verbose says so), unless
 # --require-attestation (or CLD_INSTALL_REQUIRE_ATTESTATION=1) makes that a failure. On macOS,
 # with codesign present and TEAM_ID set below, the binary's signature and Team ID are checked.
 # Nothing downloaded is run, and nothing is unpacked before it is checked.
@@ -33,6 +33,11 @@
 # what to do; --force replaces it anyway.
 #
 # Linux and macOS only. On Windows, unpack the zip by hand.
+# While it works it prints a short line per step on stderr, and on a terminal a progress bar
+# for the archive download; --quiet (or CLD_INSTALL_QUIET=1) turns both off. When it is done it
+# prints on stdout where cld is, one line saying what was verified, and what to run next.
+# --verbose (or CLD_INSTALL_VERBOSE=1) prints instead each check in full, and each check that
+# could not be made, with why.
 # Exit codes: 0 installed, 1 failed (a message on stderr). It never prompts and never uses sudo.
 
 set -eu
@@ -46,7 +51,7 @@ DEFAULT_FROM="github:cloudinary/cloudinary-cli"
 CLD_MODULE="github.com/cloudinary/cloudinary-cli/v2"
 
 # The Apple Team ID the macOS binary must be signed by. While it is empty the signature is
-# not checked, and the script says so.
+# not checked (--verbose says so).
 TEAM_ID="${CLD_INSTALL_TEAM_ID:-}"
 
 # The GitHub addresses. Only a mirror, or a test, changes them.
@@ -63,7 +68,7 @@ fail() {
 }
 
 usage() {
-	printf 'usage: %s [--version <v>] [--pre] [--dir <install dir>] [--from <github:owner/repo, directory or https URL>] [--require-attestation] [--force]\n' "$prog" >&2
+	printf 'usage: %s [--version <v>] [--pre] [--dir <install dir>] [--from <github:owner/repo, directory or https URL>] [--require-attestation] [--force] [--quiet] [--verbose]\n' "$prog" >&2
 	exit 1
 }
 
@@ -72,6 +77,10 @@ pre=0
 force=0
 require_attestation=0
 [ "${CLD_INSTALL_REQUIRE_ATTESTATION:-}" = 1 ] && require_attestation=1
+quiet=0
+[ "${CLD_INSTALL_QUIET:-}" = 1 ] && quiet=1
+verbose=0
+[ "${CLD_INSTALL_VERBOSE:-}" = 1 ] && verbose=1
 dir="${HOME:-}/.local/bin"
 from="${CLD_INSTALL_FROM:-$DEFAULT_FROM}"
 
@@ -96,6 +105,14 @@ while [ $# -gt 0 ]; do
 		;;
 	--require-attestation)
 		require_attestation=1
+		shift
+		;;
+	--quiet)
+		quiet=1
+		shift
+		;;
+	--verbose)
+		verbose=1
 		shift
 		;;
 	--dir)
@@ -132,6 +149,23 @@ version="${version#v}"
 case "$version" in
 *[!0-9A-Za-z.+-]*) fail "not a version: $version" ;;
 esac
+
+# Progress: a line per step on stderr, dimmed on a terminal that takes colour, and the download
+# tool's own progress bar for the archive when stderr is a terminal. --quiet turns both off.
+bar=0
+color=0
+if [ "$quiet" = 0 ] && [ -t 2 ]; then
+	bar=1
+	if [ -z "${NO_COLOR:-}" ] && [ "${TERM:-dumb}" != dumb ]; then color=1; fi
+fi
+step() {
+	if [ "$quiet" = 1 ]; then return 0; fi
+	if [ "$color" = 1 ]; then
+		printf '\033[2m%s\033[0m\n' "$*" >&2
+	else
+		printf '%s\n' "$*" >&2
+	fi
+}
 
 # Platform.
 os_name=$(uname -s) || fail "cannot run uname"
@@ -197,9 +231,10 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
-# fetch <url> <file>: https only, redirects included; plain http only to this machine (checked by
-# check_url), with no redirect. With wget, the first address must be https but wget does not
-# restrict where a redirect goes; curl does.
+# fetch <url> <file> [bar]: https only, redirects included; plain http only to this machine
+# (checked by check_url), with no redirect. With wget, the first address must be https but wget
+# does not restrict where a redirect goes; curl does. With "bar", and stderr a terminal, the tool
+# shows its progress bar (not BusyBox wget, which has no --show-progress).
 # fetch_optional <url> <file>: as fetch, for a file a release may not have. Returns 0 when it was
 # fetched, 2 when the server says it is not there (HTTP 404), 1 for any other failure; it keeps
 # the file only when it returns 0.
@@ -219,9 +254,11 @@ optional_status() {
 if [ "$remote" = 1 ]; then
 	if command -v curl >/dev/null 2>&1; then
 		fetch() {
+			shown=-s
+			if [ "${3:-}" = bar ] && [ "$bar" = 1 ]; then shown=--progress-bar; fi
 			case "$1" in
-			https://*) curl -fsSL --proto '=https' --proto-redir '=https' -o "$2" "$1" ;;
-			*) curl -fsS --proto '=http' --max-redirs 0 -o "$2" "$1" ;;
+			https://*) curl -fSL "$shown" --proto '=https' --proto-redir '=https' -o "$2" "$1" ;;
+			*) curl -fS "$shown" --proto '=http' --max-redirs 0 -o "$2" "$1" ;;
 			esac
 		}
 		fetch_optional() {
@@ -232,7 +269,16 @@ if [ "$remote" = 1 ]; then
 			optional_status "$2"
 		}
 	elif command -v wget >/dev/null 2>&1; then
+		wget_bar=0
+		if [ "$bar" = 1 ] && wget --help 2>&1 | grep -q -- --show-progress; then wget_bar=1; fi
 		fetch() {
+			if [ "${3:-}" = bar ] && [ "$wget_bar" = 1 ]; then
+				case "$1" in
+				https://*) wget -q --show-progress -O "$2" "$1" ;;
+				*) wget -q --show-progress --max-redirect=0 -O "$2" "$1" ;;
+				esac
+				return
+			fi
 			case "$1" in
 			https://*) wget -q -O "$2" "$1" ;;
 			*) wget -q --max-redirect=0 -O "$2" "$1" ;;
@@ -311,6 +357,11 @@ releases() {
 
 if [ -n "$repo" ]; then
 	if [ -z "$version" ]; then
+		if [ "$pre" = 1 ]; then
+			step "Finding the latest release (pre-releases included)..."
+		else
+			step "Finding the latest release..."
+		fi
 		fetch "$github_api/repos/$repo/releases?per_page=100" "$tmp/releases.json" ||
 			fail "cannot list the releases of $repo from $github_api (pass --version to skip the lookup)"
 		tag=""
@@ -370,9 +421,18 @@ fi
 archive="cld_${version}_${os}_${arch}.tar.gz"
 
 # Fetch or copy the archive and the checksum file.
+if [ "$remote" = 1 ]; then
+	step "Downloading cld $version for $os/$arch..."
+else
+	step "Copying cld $version for $os/$arch from $from..."
+fi
 for name in "$archive" checksums.txt; do
 	if [ "$remote" = 1 ]; then
-		fetch "$from/$name" "$tmp/$name" || fail "cannot download $from/$name"
+		if [ "$name" = "$archive" ]; then
+			fetch "$from/$name" "$tmp/$name" bar || fail "cannot download $from/$name"
+		else
+			fetch "$from/$name" "$tmp/$name" || fail "cannot download $from/$name"
+		fi
 	else
 		[ -f "$from/$name" ] || fail "no $name in $from (version $version, $os/$arch)"
 		cp "$from/$name" "$tmp/$name" || fail "cannot copy $from/$name"
@@ -393,12 +453,14 @@ elif [ -e "$from/$sums512" ]; then
 fi
 
 # Check the checksums before unpacking anything.
+if [ "$remote" = 1 ]; then step "Checking the download..."; else step "Checking the archive..."; fi
 want=$(awk -v n="$archive" '$2 == n || $2 == "*" n { print $1; exit }' "$tmp/checksums.txt")
 [ -n "$want" ] || fail "checksums.txt has no line for $archive"
 got=$(sha256 "$tmp/$archive") || fail "cannot compute the checksum of $archive"
 [ "$got" = "$want" ] || fail "checksum mismatch for $archive: expected $want, got $got; nothing installed"
 # The SHA-512 too, when the release has the file and this machine has a tool for it.
-checked512=""
+checked="verified the SHA-256 checksum of $archive"
+verified="checksum"
 unchecked512=""
 if [ "$have512" = 1 ]; then
 	want=$(awk -v n="$archive" '$2 == n || $2 == "*" n { print $1; exit }' "$tmp/$sums512")
@@ -414,7 +476,8 @@ if [ "$have512" = 1 ]; then
 	if [ "$got" != none ]; then
 		[ -n "$got" ] || fail "cannot compute the SHA-512 checksum of $archive"
 		[ "$got" = "$want" ] || fail "SHA-512 checksum mismatch for $archive: expected $want, got $got; nothing installed"
-		checked512="verified the SHA-256 and SHA-512 checksums of $archive"
+		checked="verified the SHA-256 and SHA-512 checksums of $archive"
+		verified="checksums"
 	fi
 fi
 
@@ -434,9 +497,11 @@ if [ -n "$repo" ]; then
 	elif ! "$gh_cmd" attestation verify --help 2>&1 | grep -q -- --signer-workflow ||
 		! "$gh_cmd" attestation verify --help 2>&1 | grep -q -- --source-ref; then
 		unchecked="this gh is too old: its attestation verify has no --signer-workflow or --source-ref (upgrade the GitHub CLI)"
-	elif "$gh_cmd" attestation verify "$tmp/$archive" --repo "$repo" \
+	elif step "Checking the build provenance with gh..." &&
+		"$gh_cmd" attestation verify "$tmp/$archive" --repo "$repo" \
 		--signer-workflow "$repo/.github/workflows/release.yml" --source-ref "refs/tags/v$version" >"$tmp/attestation.log" 2>&1; then
 		attestation="verified the build provenance of $archive (workflow $repo/.github/workflows/release.yml, tag v$version)"
+		verified="$verified, build provenance"
 	else
 		sed 's/^/  /' "$tmp/attestation.log" >&2
 		fail "the build provenance of $archive does not verify for $repo, its release workflow and tag v$version (gh attestation verify); nothing installed"
@@ -464,6 +529,7 @@ if [ "$os" = darwin ]; then
 	elif [ -z "$TEAM_ID" ]; then
 		note "signature not checked: no Apple Team ID is configured (TEAM_ID in install.sh)"
 	else
+		step "Checking the signature..."
 		codesign --verify --strict "$tmp/unpack/cld" >"$tmp/codesign.log" 2>&1 || {
 			sed 's/^/  /' "$tmp/codesign.log" >&2
 			fail "the signature of cld in $archive does not verify (codesign); nothing installed"
@@ -472,6 +538,7 @@ if [ "$os" = darwin ]; then
 		[ "$team" = "$TEAM_ID" ] ||
 			fail "cld in $archive is signed by Team ID ${team:-none}, not $TEAM_ID; nothing installed"
 		signature="verified the signature of cld (Team ID $TEAM_ID)"
+		verified="$verified, signature"
 	fi
 fi
 
@@ -491,6 +558,7 @@ fi
 
 # Install atomically: a temporary file with an unpredictable name in the target directory, then
 # a rename.
+step "Installing to $dir..."
 mkdir -p "$dir" || fail "cannot create $dir"
 staged=$(mktemp "$dir/.cld.install.XXXXXX") || fail "cannot write to $dir"
 [ -n "$staged" ] && [ -f "$staged" ] || fail "cannot write to $dir"
@@ -499,11 +567,18 @@ chmod 0755 "$staged" || fail "cannot set the mode of $staged"
 mv -f "$staged" "$target" || fail "cannot install $target"
 staged=""
 
-printf 'installed cld %s (%s/%s) to %s\n' "$version" "$os" "$arch" "$target"
-if [ -n "$checked512" ]; then printf '%s\n' "$checked512"; fi
-if [ -n "$attestation" ]; then printf '%s\n' "$attestation"; fi
-if [ -n "$signature" ]; then printf '%s\n' "$signature"; fi
-printf '%s' "$notes"
+# The result, on stdout: where cld is and what was verified, in one line each; with --verbose,
+# each check in full and each check that could not be made. Then what the user must act on, and
+# what to run first.
+printf 'cld %s is installed (%s)\n' "$version" "$target"
+if [ "$verbose" = 1 ]; then
+	printf '%s\n' "$checked"
+	if [ -n "$attestation" ]; then printf '%s\n' "$attestation"; fi
+	if [ -n "$signature" ]; then printf '%s\n' "$signature"; fi
+	printf '%s' "$notes"
+else
+	printf 'Verified: %s\n' "$verified"
+fi
 case ":${PATH:-}:" in
 *":$dir:"* | *":${dir%/}:"*) ;;
 *) printf 'note: %s is not on PATH; add it to run cld by name\n' "$dir" ;;
@@ -512,3 +587,4 @@ first=$(command -v cld 2>/dev/null || true)
 if [ -n "$first" ] && [ ! "$first" -ef "$target" ]; then
 	printf 'note: another cld comes first on PATH: %s; run %s, or put %s earlier on PATH\n' "$first" "$target" "$dir"
 fi
+printf 'Run cld init to get started, or cld --help.\n'

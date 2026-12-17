@@ -473,7 +473,13 @@ func (o *Options) Run(rc *runctx.Context, _ []string) (output.Result, error) {
 	if len(failed) > 0 {
 		res.Outcome = fmt.Sprintf("Signed in to account %s and saved %s: %s; %d not saved (see each error). The tokens are in %s.", account, plural(len(names), "configuration"), strings.Join(shown, ", "), len(failed), where)
 	}
-	if len(saved.rows) > 0 && saved.rows[0].dflt == DefaultNo {
+	switch {
+	case len(saved.rows) > 0 && saved.rows[0].dflt == DefaultNo && saved.noDefault:
+		// Configurations saved before were not the first, so none became the default (the
+		// first-save rule): say what that means for the next command, not only what to run.
+		res.Tips = []string{"No configuration is the default yet. Make this one the default with cld config -d " + names[0] +
+			", or use it for one command with --profile " + names[0] + ". Next time, cld login --set-default does it at sign-in."}
+	case len(saved.rows) > 0 && saved.rows[0].dflt == DefaultNo:
 		res.Tips = []string{"Use it with --profile " + names[0] + ", or make it the default with cld config -d " + names[0] + "."}
 	}
 	return res, nil
@@ -820,6 +826,9 @@ type saveResult struct {
 	rows     []savedRow
 	store    string
 	warnings []string
+	// noDefault is true when, after the save, no configuration is the default and the
+	// environment configures nothing: commands that name none find no credentials.
+	noDefault bool
 	// oldRefresh, oldIssuer and oldClient are an earlier sign-in's refresh token and client,
 	// to revoke once the new one is stored.
 	oldRefresh, oldIssuer, oldClient string
@@ -962,6 +971,7 @@ func (o *Options) save(rc *runctx.Context, ctx context.Context, s *config.Store,
 				}
 				out.rows = append(out.rows, savedRow{name: t.name, cloud: t.cloud, action: action, dflt: dflt})
 			}
+			out.noDefault = before == "" && p.Default() == "" && !envSet
 			return l.WriteProfiles(p)
 		})
 		if err != nil {

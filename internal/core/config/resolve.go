@@ -2,10 +2,13 @@ package config
 
 import (
 	"errors"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/cloudinary/cloudinary-cli/v2/internal/core/clierr"
+	"github.com/cloudinary/cloudinary-cli/v2/internal/core/shellword"
 	"github.com/cloudinary/cloudinary-cli/v2/internal/core/suggest"
 )
 
@@ -62,6 +65,8 @@ type Inputs struct {
 	Getenv func(string) string
 	// HomeDir is the user's home directory; "" looks it up with os.UserHomeDir.
 	HomeDir string
+	// GOOS is the platform the names in a fix are quoted for (shellword); "" is runtime.GOOS.
+	GOOS string
 }
 
 // Resolve returns the credentials by the order of precedence, first match wins:
@@ -93,6 +98,10 @@ func Resolve(in Inputs) (Credentials, error) {
 		e := clierr.New(clierr.Usage, "--profile and -c both choose the credentials.")
 		e.Fix = "Pass only one of --profile and -c."
 		return Credentials{}, e
+	}
+	goos := in.GOOS
+	if goos == "" {
+		goos = runtime.GOOS
 	}
 	path := Path(getenv, in.HomeDir)
 	if in.Profile != "" {
@@ -159,10 +168,8 @@ func Resolve(in Inputs) (Credentials, error) {
 		// Saved configurations with none chosen are a setup, not nothing: the error stays
 		// AUTH_MISSING for every command, and says which names are saved.
 		names := append(f.Names(), p.Names()...)
-		var n *noCredentials
-		errors.As(err, &n)
 		if len(names) > 0 {
-			return Credentials{}, &savedNoDefault{e: n.e, names: names}
+			return Credentials{}, &savedNoDefault{e: noDefaultError(goos, names), names: names}
 		}
 		if f.HasMembers() {
 			// A config file holding only __default__, or only values that are not addresses:
@@ -300,6 +307,42 @@ func (n *noCredentials) Unwrap() error { return n.e }
 func NothingConfigured(err error) bool {
 	var n *noCredentials
 	return errors.As(err, &n)
+}
+
+// shownNoDefault is how many saved names a "none is the default" fix lists.
+const shownNoDefault = 3
+
+// NoDefaultNames returns the saved names a "none is the default" fix lists: the first three,
+// each shell-quoted for goos (shellword), joined with ", ", and true. It returns "", false when
+// one of them cannot be written safely on goos; the fix then points to cld config -ls instead.
+func NoDefaultNames(goos string, names []string) (string, bool) {
+	if len(names) > shownNoDefault {
+		names = names[:shownNoDefault]
+	}
+	out := make([]string, len(names))
+	for i, n := range names {
+		var ok bool
+		if out[i], ok = shellword.Quote(goos, n); !ok {
+			return "", false
+		}
+	}
+	return strings.Join(out, ", "), true
+}
+
+// noDefaultError is the AUTH_MISSING error for saved configurations with none chosen: it says
+// so, and its fix names cld config -d with up to three of the names (as cld init's does), or
+// cld config -ls when there are more or one cannot be written safely on goos.
+func noDefaultError(goos string, names []string) *clierr.Error {
+	e := clierr.New(clierr.AuthMissing, "Configurations are saved, but none is the default, so no credentials were found to use.")
+	listed, ok := NoDefaultNames(goos, names)
+	switch {
+	case !ok:
+		listed = "cld config -ls lists them"
+	case len(names) > shownNoDefault:
+		listed += "; cld config -ls lists all " + strconv.Itoa(len(names))
+	}
+	e.Fix = "Make one the default with cld config -d <name> (" + listed + "), or pass --profile <name> to use one for a single command."
+	return e
 }
 
 // savedNoDefault is the AUTH_MISSING error of a Resolve that found saved configurations in
