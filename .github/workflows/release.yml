@@ -678,8 +678,6 @@ jobs:
       # The packages job copies packaging/npm/registry.py into the artifact. It runs here only as
       # the bytes this workflow names, so the job still runs no code but the workflow's; a change
       # to the script changes this line (a test compares them). It never runs with the token.
-      # python3 -I: the script's directory is not on its import path, so no file beside it in the
-      # artifact can stand in for a standard-library module.
       - name: The registry script is the one this workflow names
         run: echo "ef300961c2b3a6d0d08c25bf19eb79678ce87876127a8bc41947894ce79af989  packages/registry.py" | sha256sum -c -
       # A pre-release goes to next. A final release goes to latest only when it is higher than
