@@ -1265,8 +1265,12 @@ func TestReleaseWorkflow(t *testing.T) {
 		t.Error("the pypi job does not skip only identical files already published")
 	}
 	if !strings.Contains(jobs["npm"], "is already published with the same contents; skipped") ||
-		!strings.Contains(jobs["npm"], "run: python3 packages/registry.py check packages/npm-pack/*.tgz\n") {
+		!strings.Contains(jobs["npm"], "run: python3 -I packages/registry.py check packages/npm-pack/*.tgz\n") {
 		t.Error("the npm job does not skip published versions or check latest")
+	}
+	// Isolated mode: a file beside the script in the artifact is never imported in its place.
+	if n := strings.Count(jobs["npm"], "python3 -I packages/registry.py "); n != 3 || strings.Contains(jobs["npm"], "python3 packages/") {
+		t.Errorf("the npm job runs registry.py in isolated mode %d times, not 3, or runs it without -I", n)
 	}
 	if !strings.Contains(jobs["dry-run"], "    if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'\n") ||
 		strings.Contains(jobs["dry-run"], "secrets.") || !strings.Contains(jobs["dry-run"], "    permissions:\n      contents: read\n    env:\n      TAG: ${{ inputs.tag }}\n    steps:") {

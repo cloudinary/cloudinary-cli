@@ -81,6 +81,8 @@
       # The packages job copies packaging/npm/registry.py into the artifact. It runs here only as
       # the bytes this workflow names, so the job still runs no code but the workflow's; a change
       # to the script changes this line (a test compares them). It never runs with the token.
+      # python3 -I: the script's directory is not on its import path, so no file beside it in the
+      # artifact can stand in for a standard-library module.
       - name: The registry script is the one this workflow names
         run: echo "ef300961c2b3a6d0d08c25bf19eb79678ce87876127a8bc41947894ce79af989  packages/registry.py" | sha256sum -c -
       # A pre-release goes to next. A final release goes to latest only when it is higher than
@@ -89,7 +91,7 @@
       - name: Choose the dist-tag
         id: disttag
         run: |
-          dist_tag=$(python3 packages/registry.py dist-tag packages/npm-pack/*.tgz)
+          dist_tag=$(python3 -I packages/registry.py dist-tag packages/npm-pack/*.tgz)
           echo "dist_tag=$dist_tag" >>"$GITHUB_OUTPUT"
       - name: Publish, platform packages first, skipping versions already published
         env:
@@ -124,7 +126,7 @@
       # on the real condition, not a fixed sleep); the reads after this stay strict.
       # dist-tag add works before the version is readable; the next step's strict read does not.
       - name: Wait until the registry shows this version
-        run: python3 packages/registry.py wait packages/npm-pack/*.tgz
+        run: python3 -I packages/registry.py wait packages/npm-pack/*.tgz
       # latest follows the newest release until the first final one: npm makes the first version
       # published under a name its latest, whatever --tag says, and a later pre-release published
       # with --tag next would leave latest on the first. So for a pre-release, each name's latest
@@ -206,4 +208,4 @@
       # check is polled, with the same bounded wait, until it passes; a state still wrong when
       # the wait runs out fails, with every problem.
       - name: Check the dist-tags
-        run: python3 packages/registry.py check packages/npm-pack/*.tgz
+        run: python3 -I packages/registry.py check packages/npm-pack/*.tgz
