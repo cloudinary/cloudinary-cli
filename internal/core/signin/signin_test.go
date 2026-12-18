@@ -338,3 +338,62 @@ func TestGatewayListerSkipsNonObjects(t *testing.T) {
 
 // sealed is these tests' HTTP client: loopback only, failing closed.
 var sealed = &http.Client{Transport: signintest.LoopbackOnly{}}
+
+// A refusal from the authorization server or the gateway keeps the X-Request-Id it carries, and
+// only in the accepted form; a refused refresh keeps it through ErrDeadGrant.
+func TestRefusalsKeepRequestID(t *testing.T) {
+	t.Parallel()
+	const id = "0123456789abcdef0123456789abcdef"
+	serve := func(status int, reqID, body string) *httptest.Server {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			if reqID != "" {
+				w.Header().Set("x-request-id", reqID)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(body))
+		}))
+		t.Cleanup(srv.Close)
+		return srv
+	}
+	requestID := func(err error) string {
+		t.Helper()
+		var e *clierr.Error
+		if !errors.As(err, &e) {
+			t.Fatalf("error %v", err)
+		}
+		return e.RequestID
+	}
+	for _, tc := range []struct {
+		name, reqID, body, want string
+		status                  int
+	}{
+		{"oauth 500", id, `{}`, id, 500},
+		{"oauth dead grant", id, `{"error":"invalid_grant"}`, id, 400},
+		{"oauth 403 other", id, `{"error":"access_denied"}`, id, 403},
+		{"oauth no header", "", `{}`, "", 500},
+		{"oauth bad value", "a b", `{}`, "", 500},
+	} {
+		srv := serve(tc.status, tc.reqID, tc.body)
+		c := &signin.Client{Issuer: srv.URL, ClientID: "x", UserAgent: "CloudinaryCLI/test", HTTP: sealed}
+		_, err := c.Refresh(context.Background(), "refresh-token-0000")
+		if got := requestID(err); got != tc.want {
+			t.Errorf("%s: RequestID %q, want %q", tc.name, got, tc.want)
+		}
+	}
+	for _, tc := range []struct {
+		name, reqID, want string
+		status            int
+	}{
+		{"gateway 500", id, id, 500},
+		{"gateway 401", id, id, 401},
+		{"gateway escape", "id\x1b[0m", "", 500},
+	} {
+		srv := serve(tc.status, tc.reqID, `{"error":{"message":"no"}}`)
+		l := &signin.GatewayLister{Host: srv.URL, HTTP: sealed, UserAgent: "CloudinaryCLI/test"}
+		_, err := l.List(context.Background(), "token-0000000000", "")
+		if got := requestID(err); got != tc.want {
+			t.Errorf("%s: RequestID %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}

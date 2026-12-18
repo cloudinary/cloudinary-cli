@@ -63,6 +63,7 @@
           python3 packaging/npm/test_npm.py
           mkdir -p "$RUNNER_TEMP/packages/npm-pack" "$RUNNER_TEMP/packages/pip"
           cp dist/pip/*.whl "$RUNNER_TEMP/packages/pip/"
+          cp packaging/npm/registry.py "$RUNNER_TEMP/packages/"
           for d in dist/npm/*/; do npm pack --pack-destination "$RUNNER_TEMP/packages/npm-pack" "$d"; done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

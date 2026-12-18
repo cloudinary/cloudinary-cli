@@ -92,11 +92,12 @@ func CloudMismatch(h http.Header, body []byte) bool {
 }
 
 // mismatchError is FORBIDDEN naming the cloud: the token is valid, for another account.
-func (c *Client) mismatchError(status int, body []byte) error {
+func (c *Client) mismatchError(status int, header http.Header, body []byte) error {
 	cloud := c.Creds.CloudName
 	e := clierr.New(clierr.Forbidden, fmt.Sprintf("The cloud %s is not in the account this sign-in is for (the API answered %q).", cloud, MismatchText))
 	e.Fix = "Sign in to the account that holds " + cloud + " with cld login --cloud " + cloud + ", or use another configuration (cld config -ls)."
 	e.HTTPStatus = status
+	e.RequestID = clierr.RequestIDFrom(header)
 	if msg := serverMessage(body); msg != "" {
 		e.APIMessage = msg
 	}
@@ -105,8 +106,8 @@ func (c *Client) mismatchError(status int, body []byte) error {
 
 // bearerError is the error of a request refused as unauthorised after the token was refreshed
 // (or could not be): AUTH_INVALID with a fix naming cld login.
-func (c *Client) bearerError(status int, body []byte) error {
-	e := c.errorFromResponse(status, body, nil)
+func (c *Client) bearerError(status int, header http.Header, body []byte) error {
+	e := c.errorFromResponse(status, header, body, nil)
 	if e.Code == clierr.AuthInvalid {
 		e.Fix = "Sign in again with cld login --cloud " + c.Creds.CloudName + "."
 	}
@@ -115,8 +116,8 @@ func (c *Client) bearerError(status int, body []byte) error {
 
 // freshRefused is the error of a 401 to a token issued moments ago: the API refused this
 // request with a sign-in, and signing in again would not help.
-func (c *Client) freshRefused(status int, body []byte) error {
-	e := c.errorFromResponse(status, body, nil)
+func (c *Client) freshRefused(status int, header http.Header, body []byte) error {
+	e := c.errorFromResponse(status, header, body, nil)
 	if e.Code == clierr.AuthInvalid {
 		e.Fix = "The API refused a token issued moments ago, so signing in again would not help: this request may not accept a sign-in. Use an API key for it (cld config -n <name> <address>, or -c <address>)."
 	}

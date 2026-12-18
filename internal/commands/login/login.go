@@ -121,6 +121,10 @@ type Options struct {
 	shown func(url string)
 	// storeHook, when set, is given the store before it is used (tests: to make a write fail).
 	storeHook func(*config.Store)
+	// prepare, when set, is SetPrepare's hook.
+	prepare func(rc *runctx.Context, good []Target) ([]Target, string, error)
+	// defaultName, set by prepare, is the configuration to make the default ("" keeps the rule).
+	defaultName string
 }
 
 // BindFlags adds the command's flags to fs, bound to o.
@@ -221,107 +225,210 @@ type target struct {
 	name, cloud string
 }
 
+// Target is one configuration a sign-in saves: its name and the cloud it uses. It is what a
+// prepare hook (SetPrepare) is given and returns.
+type Target struct {
+	Name, Cloud string
+}
+
+// SignedIn is what a sign-in did, for the command that ran it to report: cld login's batch, or
+// cld init's one record.
+type SignedIn struct {
+	// Account is the account signed in to.
+	Account string
+	// Items are the clouds the sign-in tried to save, in order: Err is set for one that was not
+	// saved (its check failed, or its name was taken). Empty when nothing was chosen.
+	Items []SignedItem
+	// Saved are the configurations written, in the order they were saved.
+	Saved []SavedConfig
+	// Store is where the tokens are (StoreKeychain or StoreFile); TokensPath is the tokens file.
+	Store, TokensPath string
+	// AccessExpiresAt is the access token's expiry (RFC 3339), or "".
+	AccessExpiresAt string
+	// Warnings are the run's warnings, for the result.
+	Warnings []string
+	// NoDefault is true when, after the save, nothing is the default and the environment
+	// configures nothing.
+	NoDefault bool
+}
+
+// SignedItem is one cloud a sign-in tried to save.
+type SignedItem struct {
+	Name, Cloud string
+	Err         error
+}
+
+// SavedConfig is one configuration a sign-in wrote: Action is ActionSaved or ActionReplaced,
+// Default is DefaultMade, DefaultAlready or DefaultNo.
+type SavedConfig struct {
+	Name, Cloud, Action, Default string
+}
+
+// SetPrepare sets a hook that a sign-in calls after the clouds' checks and before anything is
+// saved, with the clouds that passed, in order. It returns them, in the same order (a name may
+// change), and the name of the one to make the default, whatever the first-save rule says (""
+// keeps the rule). An error ends the sign-in: the grant is revoked and nothing is saved. No
+// clouds and no error is a cancelled choice: the grant is revoked, nothing is saved, and
+// SignIn returns no items, as when nothing is picked. cld init
+// uses it to ask which configuration becomes the default and to apply --name.
+func (o *Options) SetPrepare(fn func(rc *runctx.Context, good []Target) ([]Target, string, error)) {
+	o.prepare = fn
+}
+
+// CheckName reports whether name may name a signed-in configuration (USAGE when not).
+func CheckName(name string) error { return checkName(name) }
+
+// plan is what a sign-in will do, worked out before anything is opened or sent.
+type plan struct {
+	issuer, clientID, gateway string
+	base                      config.Credentials
+	interactive, listing      bool
+	targets                   []target
+	s                         *config.Store
+	storeName                 string
+	fallback                  bool
+}
+
 // Run signs in. It returns one record per saved configuration.
 func (o *Options) Run(rc *runctx.Context, _ []string) (output.Result, error) {
-	if err := o.check(); err != nil {
-		return output.Result{}, err
-	}
-	issuer, err := signin.Issuer(rc.Getenv)
+	p, err := o.plan(rc)
 	if err != nil {
 		return output.Result{}, err
 	}
-	base := config.ProvisioningCredentials(rc.Getenv) // the API host and proxy, no key
-	if err := transport.BearerHostAllowed(base.APIHost); err != nil {
+	if rc.Options.DryRun {
+		return o.planDryRun(p)
+	}
+	out, err := o.signIn(rc, p)
+	if err != nil {
 		return output.Result{}, err
 	}
-	clientID := signin.ClientID(rc.Getenv)
-	if clientID == "" && !rc.Options.DryRun {
+	return result(out), nil
+}
+
+// SignIn runs the sign-in as Run does and returns what it did as data, for another command
+// (cld init) to report. It is never a dry run: a dry run is refused (INTERNAL).
+func (o *Options) SignIn(rc *runctx.Context) (SignedIn, error) {
+	if rc.Options.DryRun {
+		return SignedIn{}, clierr.New(clierr.Internal, "a dry run does not sign in")
+	}
+	p, err := o.plan(rc)
+	if err != nil {
+		return SignedIn{}, err
+	}
+	return o.signIn(rc, p)
+}
+
+// plan checks the flags and the setting and works out the clouds and the store. Nothing is
+// opened, sent or written.
+func (o *Options) plan(rc *runctx.Context) (plan, error) {
+	var p plan
+	if err := o.check(); err != nil {
+		return p, err
+	}
+	issuer, err := signin.Issuer(rc.Getenv)
+	if err != nil {
+		return p, err
+	}
+	p.issuer = issuer
+	p.base = config.ProvisioningCredentials(rc.Getenv) // the API host and proxy, no key
+	if err := transport.BearerHostAllowed(p.base.APIHost); err != nil {
+		return p, err
+	}
+	p.clientID = signin.ClientID(rc.Getenv)
+	if p.clientID == "" && !rc.Options.DryRun {
 		// Only an empty built-in value could get here: kept as a typed error all the same.
 		e := clierr.New(clierr.AuthMissing, "Signing in needs the client ID of cld's sign-in client, and this build has none.")
 		e.Fix = "Set " + signin.ClientIDEnv + " to a sign-in client ID, or use an API key: cld init, or cld config -n <name> <address>."
-		return output.Result{}, e
+		return p, e
 	}
-	interactive := interact.Interactive(rc)
-	if !interactive && !o.NoBrowser && !rc.Options.DryRun {
+	p.interactive = interact.Interactive(rc)
+	if !p.interactive && !o.NoBrowser && !rc.Options.DryRun {
 		e := usage("cld login needs a person to approve the sign-in in a browser, and this run cannot open one or wait.", noPersonFix)
-		return output.Result{}, e
+		return p, e
 	}
 	clouds := o.Clouds
-	listing := len(clouds) == 0 // the clouds come from the account's listing (--all, or asked)
-	gateway := ""
-	if listing {
-		if !o.All && !interactive && !rc.Options.DryRun {
+	p.listing = len(clouds) == 0 // the clouds come from the account's listing (--all, or asked)
+	if p.listing {
+		if !o.All && !p.interactive && !rc.Options.DryRun {
 			// Before the browser step, so an approved sign-in is never wasted.
-			return output.Result{}, usage("cld login needs the clouds to save, and off a terminal it cannot ask which.",
+			return p, usage("cld login needs the clouds to save, and off a terminal it cannot ask which.",
 				"Pass --cloud <name> (once per cloud), or --all to save every environment of the account.")
 		}
-		if gateway, err = signin.GatewayHost(rc.Getenv); err != nil {
-			return output.Result{}, err
+		if p.gateway, err = signin.GatewayHost(rc.Getenv); err != nil {
+			return p, err
 		}
 	}
-	targets := make([]target, 0, len(clouds))
+	p.targets = make([]target, 0, len(clouds))
 	for _, c := range clouds {
 		name := c
 		if o.Name != "" {
 			name = o.Name
 		}
-		targets = append(targets, target{name: name, cloud: c})
+		p.targets = append(p.targets, target{name: name, cloud: c})
 	}
-	s := config.NewStore(rc.Getenv, rc.HomeDir)
+	p.s = config.NewStore(rc.Getenv, rc.HomeDir)
 	if o.storeHook != nil {
-		o.storeHook(s)
+		o.storeHook(p.s)
 	}
-	if err := preflight(s, targets); err != nil {
-		return output.Result{}, err
+	if err := preflight(p.s, p.targets); err != nil {
+		return p, err
 	}
-	storeName, fallback := o.Store, false
+	p.storeName = o.Store
 	if !o.StoreSet {
-		storeName = StoreFile
+		p.storeName = StoreFile
 		if rc.KeychainUsable() {
-			storeName = StoreKeychain
+			p.storeName = StoreKeychain
 		} else {
-			fallback = true
+			p.fallback = true
 		}
 	}
 	if o.StoreSet && o.Store == StoreKeychain && !rc.KeychainUsable() {
 		e := clierr.New(clierr.IO, "No keychain is available here; nothing was signed in.")
-		e.Fix = "Pass --store file to keep the tokens in " + s.TokensPath() + "."
-		return output.Result{}, e
+		e.Fix = "Pass --store file to keep the tokens in " + p.s.TokensPath() + "."
+		return p, e
 	}
-	if rc.Options.DryRun {
-		res, err := o.dryRun(targets, storeName, fallback, s)
-		if listing {
-			what := "ask which to save"
-			if o.All {
-				what = "save every one"
-			}
-			res.Outcome = "Would sign in with a browser, list the account's environments and " + what + "; nothing was opened, sent or written."
-			res.Text = []byte{}
-			res.TextDefaultOnly = true
-			if !o.All && !interactive {
-				res.Warnings = append(res.Warnings, "Off a terminal a real run fails without --cloud or --all: it cannot ask which clouds to save.")
-			}
-		}
-		if !interactive && !o.NoBrowser {
-			res.Warnings = append(res.Warnings, "Off a terminal a real run fails without --no-browser: it needs a person to approve the sign-in.")
-		}
-		return res, err
-	}
+	return p, nil
+}
 
-	oauthHTTP, err := rc.OAuthHTTP(base.APIProxy)
-	if err != nil {
-		return output.Result{}, err
+// planDryRun is Run's dry run: the plan, with the warnings a real run would earn.
+func (o *Options) planDryRun(p plan) (output.Result, error) {
+	res, err := o.dryRun(p.targets, p.storeName, p.fallback, p.s)
+	if p.listing {
+		what := "ask which to save"
+		if o.All {
+			what = "save every one"
+		}
+		res.Outcome = "Would sign in with a browser, list the account's environments and " + what + "; nothing was opened, sent or written."
+		res.Text = []byte{}
+		res.TextDefaultOnly = true
+		if !o.All && !p.interactive {
+			res.Warnings = append(res.Warnings, "Off a terminal a real run fails without --cloud or --all: it cannot ask which clouds to save.")
+		}
 	}
-	oc := &signin.Client{Issuer: issuer, ClientID: clientID, UserAgent: transport.UserAgent(rc.Version), HTTP: oauthHTTP, Declare: rc.DeclareSecret}
-	grant, err := o.authorize(rc, oc, interactive)
+	if !p.interactive && !o.NoBrowser {
+		res.Warnings = append(res.Warnings, "Off a terminal a real run fails without --no-browser: it needs a person to approve the sign-in.")
+	}
+	return res, err
+}
+
+// signIn runs the browser step, chooses and checks the clouds, and saves them with the tokens.
+// Every way out after the grant exists stores it or revokes it.
+func (o *Options) signIn(rc *runctx.Context, p plan) (SignedIn, error) {
+	s, targets := p.s, p.targets
+	oauthHTTP, err := rc.OAuthHTTP(p.base.APIProxy)
 	if err != nil {
-		return output.Result{}, err
+		return SignedIn{}, err
+	}
+	oc := &signin.Client{Issuer: p.issuer, ClientID: p.clientID, UserAgent: transport.UserAgent(rc.Version), HTTP: oauthHTTP, Declare: rc.DeclareSecret}
+	grant, err := o.authorize(rc, oc, p.interactive)
+	if err != nil {
+		return SignedIn{}, err
 	}
 	obtainedAt := now(rc)
 	// From here a grant exists: every way out stores it or revokes it.
 	if err := rc.Context().Err(); err != nil {
 		revokeOrWarn(rc, oc, grant.Refresh)
-		return output.Result{}, revokedOnInterrupt()
+		return SignedIn{}, revokedOnInterrupt()
 	}
 	claims, _ := signin.ReadClaims(grant.Access)
 	account := claims.AccountID
@@ -329,14 +436,14 @@ func (o *Options) Run(rc *runctx.Context, _ []string) (output.Result, error) {
 		revokeOrWarn(rc, oc, grant.Refresh)
 		e := clierr.New(clierr.AuthInvalid, "The sign-in's token names no account this CLI can use; nothing was saved.")
 		e.Fix = "Sign in with an account-level client (" + signin.ClientIDEnv + "), or use an API key: cld init, or cld config -n <name> <address>."
-		return output.Result{}, e
+		return SignedIn{}, e
 	}
 
 	var listWarnings []string
-	if listing {
-		lister := &signin.GatewayLister{Host: gateway, HTTP: oauthHTTP, UserAgent: oc.UserAgent, Mask: rc.Mask}
-		check := func(cloud string) error { return pingCloud(rc, base, cloud, grant.Access) }
-		chosen, warns, err := o.chooseListed(rc, lister, grant.Access, interactive, check)
+	if p.listing {
+		lister := &signin.GatewayLister{Host: p.gateway, HTTP: oauthHTTP, UserAgent: oc.UserAgent, Mask: rc.Mask}
+		check := func(cloud string) error { return pingCloud(rc, p.base, cloud, grant.Access) }
+		chosen, warns, err := o.chooseListed(rc, lister, grant.Access, p.interactive, check)
 		listWarnings = warns
 		if err != nil {
 			revokeOrWarn(rc, oc, grant.Refresh)
@@ -344,16 +451,13 @@ func (o *Options) Run(rc *runctx.Context, _ []string) (output.Result, error) {
 				rc.Warn(w)
 			}
 			if errors.Is(err, context.Canceled) || rc.Context().Err() != nil {
-				return output.Result{}, revokedOnInterrupt()
+				return SignedIn{}, revokedOnInterrupt()
 			}
-			return output.Result{}, err
+			return SignedIn{}, err
 		}
 		if len(chosen) == 0 {
 			revokeOrWarn(rc, oc, grant.Refresh)
-			res := output.Batch()
-			res.Warnings = warns
-			res.Outcome = "Nothing was chosen, so nothing was saved; the new sign-in was revoked."
-			return res, nil
+			return SignedIn{Account: account, Warnings: warns}, nil
 		}
 		targets = chosen
 	}
@@ -367,7 +471,7 @@ func (o *Options) Run(rc *runctx.Context, _ []string) (output.Result, error) {
 	d0, _ := s.Read()
 	p0, _ := s.ReadProfiles()
 	for _, t := range targets {
-		if listing && d0 != nil && p0 != nil {
+		if p.listing && d0 != nil && p0 != nil {
 			if taken := nameFree(d0, p0, t.name, account, s.Path); taken != nil {
 				if firstErr == nil {
 					firstErr = taken
@@ -376,10 +480,10 @@ func (o *Options) Run(rc *runctx.Context, _ []string) (output.Result, error) {
 				continue
 			}
 		}
-		if err := pingCloud(rc, base, t.cloud, grant.Access); err != nil {
+		if err := pingCloud(rc, p.base, t.cloud, grant.Access); err != nil {
 			if cerr := rc.Context().Err(); cerr != nil {
 				revokeOrWarn(rc, oc, grant.Refresh)
-				return output.Result{}, revokedOnInterrupt()
+				return SignedIn{}, revokedOnInterrupt()
 			}
 			if firstErr == nil {
 				firstErr = err
@@ -391,7 +495,46 @@ func (o *Options) Run(rc *runctx.Context, _ []string) (output.Result, error) {
 	}
 	if len(good) == 0 {
 		revokeOrWarn(rc, oc, grant.Refresh)
-		return output.Result{}, firstErr
+		return SignedIn{}, firstErr
+	}
+
+	// The items in order, each failed one with its error. A prepare hook may rename the good
+	// ones; they keep their places.
+	if o.prepare != nil {
+		in := make([]Target, len(good))
+		for i, t := range good {
+			in[i] = Target{Name: t.name, Cloud: t.cloud}
+		}
+		out, def, err := o.prepare(rc, in)
+		if err == nil && len(out) == 0 {
+			// The hook's question was cancelled: nothing is chosen, as an empty pick.
+			revokeOrWarn(rc, oc, grant.Refresh)
+			return SignedIn{Account: account, Warnings: listWarnings}, nil
+		}
+		if err == nil && len(out) != len(good) {
+			err = clierr.New(clierr.Internal, "the sign-in's prepare hook changed the number of clouds")
+		}
+		if err != nil {
+			revokeOrWarn(rc, oc, grant.Refresh)
+			if errors.Is(err, context.Canceled) || rc.Context().Err() != nil {
+				return SignedIn{}, revokedOnInterrupt()
+			}
+			return SignedIn{}, err
+		}
+		for i, t := range out {
+			good[i] = target{name: t.Name, cloud: t.Cloud}
+		}
+		o.defaultName = def
+	}
+	items := make([]SignedItem, 0, len(targets))
+	next := 0
+	for _, t := range targets {
+		if err := failed[t.name]; err != nil {
+			items = append(items, SignedItem{Name: t.name, Cloud: t.cloud, Err: err})
+			continue
+		}
+		items = append(items, SignedItem{Name: good[next].name, Cloud: good[next].cloud})
+		next++
 	}
 
 	exp := signin.Expiry(grant.Access, config.SignIn{})
@@ -402,7 +545,7 @@ func (o *Options) Run(rc *runctx.Context, _ []string) (output.Result, error) {
 	if scopes == "" {
 		scopes = claims.Scopes
 	}
-	rec := config.SignIn{AccountID: account, UserID: claims.UserID, ClientID: clientID, Issuer: issuer,
+	rec := config.SignIn{AccountID: account, UserID: claims.UserID, ClientID: p.clientID, Issuer: p.issuer,
 		Scopes: scopes, SignedInAt: now(rc).UTC().Format(time.RFC3339), ObtainedAt: obtainedAt.UTC().Format(time.RFC3339)}
 	if !exp.IsZero() {
 		rec.ExpiresAt = exp.UTC().Format(time.RFC3339)
@@ -410,11 +553,11 @@ func (o *Options) Run(rc *runctx.Context, _ []string) (output.Result, error) {
 	// The save runs to its end whatever the run's context does: the grant is stored, or it is
 	// revoked; an interrupt is acted on after.
 	sctx, cancel := context.WithTimeout(context.WithoutCancel(rc.Context()), signin.RefreshLockTimeout+signin.SaveTimeout)
-	saved, err := o.save(rc, sctx, s, rec, good, config.TokenPair{Access: grant.Access, Refresh: grant.Refresh}, storeName, !o.StoreSet)
+	saved, err := o.save(rc, sctx, s, rec, good, config.TokenPair{Access: grant.Access, Refresh: grant.Refresh}, p.storeName, !o.StoreSet)
 	cancel()
 	if err != nil {
 		revokeOrWarn(rc, oc, grant.Refresh)
-		return output.Result{}, err
+		return SignedIn{}, err
 	}
 	warnings := append(listWarnings, saved.warnings...)
 	if saved.oldRefresh != "" && saved.oldRefresh != grant.Refresh {
@@ -423,32 +566,67 @@ func (o *Options) Run(rc *runctx.Context, _ []string) (output.Result, error) {
 			warnings = append(warnings, "The earlier sign-in for account "+account+" could not be revoked at the server, which may still honour it until it expires.")
 		}
 	}
+	out := SignedIn{Account: account, Items: items, Store: saved.store, TokensPath: s.TokensPath(),
+		AccessExpiresAt: rec.ExpiresAt, Warnings: warnings, NoDefault: saved.noDefault}
+	for _, r := range saved.rows {
+		out.Saved = append(out.Saved, SavedConfig{Name: r.name, Cloud: r.cloud, Action: r.action, Default: r.dflt})
+	}
 	if err := rc.Context().Err(); err != nil {
 		for _, w := range warnings {
 			rc.Warn(w)
 		}
 		rc.Warn("The sign-in for account " + account + " was saved before the interrupt was acted on; cld logout ends it.")
-		return output.Result{}, fmt.Errorf("sign-in stopped after it was saved: %w", err)
+		return out, fmt.Errorf("sign-in stopped after it was saved: %w", err)
 	}
-	rows := map[string]savedRow{}
-	for _, r := range saved.rows {
-		rows[r.name] = r
+	return out, nil
+}
+
+// Where says where the tokens are, for a sentence: the system keychain, or the tokens file.
+func (out SignedIn) Where() string {
+	if out.Store == StoreFile {
+		return fileWhere(out.TokensPath)
 	}
-	items := make([]output.ItemOutcome, 0, len(targets))
+	return "the system keychain"
+}
+
+// fileWhere names the tokens file for a sentence, saying what the keychain would not need said:
+// the tokens are not encrypted there, and only the file's mode keeps them from other users.
+func fileWhere(path string) string {
+	return "plain text in " + path + ", readable only by you"
+}
+
+// Plural writes n and noun, adding an s when n is not 1.
+func Plural(n int, noun string) string { return plural(n, noun) }
+
+// result is cld login's batch for what a sign-in did: one item per cloud, in order.
+func result(out SignedIn) output.Result {
+	if len(out.Items) == 0 {
+		res := output.Batch()
+		res.Warnings = out.Warnings
+		res.Outcome = "Nothing was chosen, so nothing was saved; the new sign-in was revoked."
+		return res
+	}
+	rows := map[string]SavedConfig{}
+	for _, r := range out.Saved {
+		rows[r.Name] = r
+	}
+	items := make([]output.ItemOutcome, 0, len(out.Items))
 	var names []string
-	for _, t := range targets {
-		if err := failed[t.name]; err != nil {
-			items = append(items, output.ItemOutcome{ID: t.name, Error: itemError(err),
-				Fields: fields(t.cloud, account, ActionNotSaved, DefaultNo, "", "")})
+	failed := 0
+	for _, t := range out.Items {
+		if t.Err != nil {
+			failed++
+			items = append(items, output.ItemOutcome{ID: t.Name, Error: itemError(t.Err),
+				Fields: fields(t.Cloud, out.Account, ActionNotSaved, DefaultNo, "", "")})
 			continue
 		}
-		r := rows[t.name]
-		names = append(names, r.name)
-		items = append(items, output.ItemOutcome{ID: t.name, OK: true,
-			Fields: fields(r.cloud, account, r.action, r.dflt, saved.store, rec.ExpiresAt)})
+		r := rows[t.Name]
+		names = append(names, r.Name)
+		items = append(items, output.ItemOutcome{ID: t.Name, OK: true,
+			Fields: fields(r.Cloud, out.Account, r.Action, r.Default, out.Store, out.AccessExpiresAt)})
 	}
 	res := output.Batch(items...)
-	if len(failed) == 0 {
+	if failed == 0 {
 		// Every item succeeded: the default view is the outcome sentence alone, which names
 		// everything the records hold for a person. The machine modes and --fields still print
 		// the records (output.Result.Text). A partial result keeps its table: it is the only
@@ -456,34 +634,40 @@ func (o *Options) Run(rc *runctx.Context, _ []string) (output.Result, error) {
 		res.Text = []byte{}
 		res.TextDefaultOnly = true
 	}
-	res.Warnings = warnings
-	where := "the system keychain"
-	if saved.store == StoreFile {
-		where = s.TokensPath()
-	}
-	shown := make([]string, 0, len(saved.rows))
-	for _, r := range saved.rows {
-		if r.dflt == DefaultMade {
-			shown = append(shown, r.name+" (now the default)")
-		} else {
-			shown = append(shown, r.name)
-		}
-	}
-	res.Outcome = fmt.Sprintf("Signed in to account %s and saved %s: %s. The tokens are in %s.", account, plural(len(names), "configuration"), strings.Join(shown, ", "), where)
-	if len(failed) > 0 {
-		res.Outcome = fmt.Sprintf("Signed in to account %s and saved %s: %s; %d not saved (see each error). The tokens are in %s.", account, plural(len(names), "configuration"), strings.Join(shown, ", "), len(failed), where)
+	res.Warnings = out.Warnings
+	shown := savedNames(out.Saved)
+	res.Outcome = fmt.Sprintf("Signed in to account %s and saved %s: %s. The tokens are in %s.", out.Account, plural(len(names), "configuration"), strings.Join(shown, ", "), out.Where())
+	if failed > 0 {
+		res.Outcome = fmt.Sprintf("Signed in to account %s and saved %s: %s; %d not saved (see each error). The tokens are in %s.", out.Account, plural(len(names), "configuration"), strings.Join(shown, ", "), failed, out.Where())
 	}
 	switch {
-	case len(saved.rows) > 0 && saved.rows[0].dflt == DefaultNo && saved.noDefault:
+	case len(out.Saved) > 0 && out.Saved[0].Default == DefaultNo && out.NoDefault:
 		// Configurations saved before were not the first, so none became the default (the
 		// first-save rule): say what that means for the next command, not only what to run.
 		res.Tips = []string{"No configuration is the default yet. Make this one the default with cld config -d " + names[0] +
 			", or use it for one command with --profile " + names[0] + ". Next time, cld login --set-default does it at sign-in."}
-	case len(saved.rows) > 0 && saved.rows[0].dflt == DefaultNo:
+	case len(out.Saved) > 0 && out.Saved[0].Default == DefaultNo:
 		res.Tips = []string{"Use it with --profile " + names[0] + ", or make it the default with cld config -d " + names[0] + "."}
 	}
-	return res, nil
+	return res
 }
+
+// savedNames are the saved configurations' names for a sentence, the one that became the
+// default marked "(now the default)".
+func savedNames(saved []SavedConfig) []string {
+	shown := make([]string, 0, len(saved))
+	for _, r := range saved {
+		if r.Default == DefaultMade {
+			shown = append(shown, r.Name+" (now the default)")
+		} else {
+			shown = append(shown, r.Name)
+		}
+	}
+	return shown
+}
+
+// SavedNames is savedNames for another command's sentence.
+func SavedNames(saved []SavedConfig) []string { return savedNames(saved) }
 
 // chooseListed lists the account's environments and returns the ones to save: every one with
 // --all, the only one with no question, or those the person picks. A listing that fails is,
@@ -502,7 +686,7 @@ func (o *Options) chooseListed(rc *runctx.Context, lister signin.Lister, access 
 		if o.All || !interactive {
 			e := clierr.New(ce.Code, "The account's environments could not be listed, so --all has nothing to save; the new sign-in was revoked: "+ce.Message)
 			e.Fix = "Pass the clouds to save with --cloud <name>, once per cloud."
-			e.HTTPStatus = ce.HTTPStatus
+			e.HTTPStatus, e.RequestID = ce.HTTPStatus, ce.RequestID
 			return nil, nil, e
 		}
 		rc.Warn("The account's environments could not be listed (" + strings.TrimSuffix(ce.Message, ".") + "); the cloud to save was asked for instead.")
@@ -795,7 +979,7 @@ func (o *Options) dryRun(targets []target, storeName string, fallback bool, s *c
 	}
 	where := "the system keychain"
 	if storeName == StoreFile {
-		where = s.TokensPath()
+		where = fileWhere(s.TokensPath())
 	}
 	res.Outcome = "Would sign in with a browser and save " + plural(len(targets), "configuration") + ": " + strings.Join(names, ", ") +
 		", with the tokens in " + where + "; nothing was opened, sent or written."
@@ -965,6 +1149,11 @@ func (o *Options) save(rc *runctx.Context, ctx context.Context, s *config.Store,
 				switch {
 				case before == t.name:
 					dflt = DefaultAlready
+				case o.defaultName != "":
+					if t.name == o.defaultName {
+						p.SetDefault(t.name)
+						dflt = DefaultMade
+					}
 				case i == 0 && (o.SetDefault || first):
 					p.SetDefault(t.name)
 					dflt = DefaultMade

@@ -398,6 +398,7 @@ jobs:
           python3 packaging/npm/test_npm.py
           mkdir -p "$RUNNER_TEMP/packages/npm-pack" "$RUNNER_TEMP/packages/pip"
           cp dist/pip/*.whl "$RUNNER_TEMP/packages/pip/"
+          cp packaging/npm/registry.py "$RUNNER_TEMP/packages/"
           for d in dist/npm/*/; do npm pack --pack-destination "$RUNNER_TEMP/packages/npm-pack" "$d"; done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -599,7 +600,9 @@ jobs:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && vars.CLD_PUBLISH_NPM == 'true'
     needs: [draft, packages]
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # Longer than the two waits for the registry below (15 minutes each, at most) plus the
+    # publish, so a wait's own message is what a slow registry ends with.
+    timeout-minutes: 45
     environment:
       name: npm
     permissions:
@@ -672,11 +675,26 @@ jobs:
             echo "the release's files are not the files this run built and attested: refusing to publish" >&2
             exit 1
           fi
+      # The packages job copies packaging/npm/registry.py into the artifact. It runs here only as
+      # the bytes this workflow names, so the job still runs no code but the workflow's; a change
+      # to the script changes this line (a test compares them). It never runs with the token.
+      - name: The registry script is the one this workflow names
+        run: echo "ef300961c2b3a6d0d08c25bf19eb79678ce87876127a8bc41947894ce79af989  packages/registry.py" | sha256sum -c -
+      # A pre-release goes to next. A final release goes to latest only when it is higher than
+      # every final release already published under the names; an older line's (2.0.1 after
+      # 2.1.0) goes to latest-<major>.<minor>, and latest stays: latest never goes back.
+      - name: Choose the dist-tag
+        id: disttag
+        run: |
+          dist_tag=$(python3 packages/registry.py dist-tag packages/npm-pack/*.tgz)
+          echo "dist_tag=$dist_tag" >>"$GITHUB_OUTPUT"
       - name: Publish, platform packages first, skipping versions already published
         env:
           NODE_AUTH_TOKEN: ${{ secrets.SDK_NPM_AUTH_TOKEN }}
+          DIST_TAG: ${{ steps.disttag.outputs.dist_tag }}
         run: |
-          case "$TAG" in *-*) dist_tag=next ;; *) dist_tag=latest ;; esac
+          case "$TAG" in *-*) re='^next$' ;; *) re='^latest(-[0-9]+\.[0-9]+)?$' ;; esac
+          [[ "$DIST_TAG" =~ $re ]] || { echo "the dist-tag chosen for $TAG is not one it can have: $DIST_TAG" >&2; exit 1; }
           publish() {
             set -- $(tar -xOzf "$1" package/package.json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["name"], d["version"])') "$1"
             if [ "$(npm view "$1@$2" version 2>/dev/null)" = "$2" ]; then
@@ -688,7 +706,7 @@ jobs:
               fi
               echo "$1@$2 is already published with the same contents; skipped"
             else
-              npm publish "$3" --provenance --access public --tag "$dist_tag"
+              npm publish "$3" --provenance --access public --tag "$DIST_TAG" || { echo "npm did not publish $1@$2. If an earlier run of this job published it minutes ago, the registry may not show it yet: re-run this job later, and it compares the published contents and skips it" >&2; exit 1; }
             fi
           }
           main=""
@@ -697,13 +715,21 @@ jobs:
           done
           test -n "$main"
           publish "$main"
+      # The registry stages a publish: for minutes, a new package can be missing (404) or show
+      # only a 0.0.0-stage placeholder, and the real version appears at a different time per
+      # name. Poll the registry, for a bounded time, until each name lists this version (a poll
+      # on the real condition, not a fixed sleep); the reads after this stay strict.
+      # dist-tag add works before the version is readable; the next step's strict read does not.
+      - name: Wait until the registry shows this version
+        run: python3 packages/registry.py wait packages/npm-pack/*.tgz
       # latest follows the newest release until the first final one: npm makes the first version
       # published under a name its latest, whatever --tag says, and a later pre-release published
       # with --tag next would leave latest on the first. So for a pre-release, each name's latest
-      # is moved to this version when it is absent or an older pre-release; a final latest, or a
-      # newer pre-release (a re-run of an older tag), is left alone: latest never goes back. A
-      # final release was published with --tag latest above. The dist-tags are read strictly:
-      # any error, or an answer that is not a dist-tags object of release versions, fails.
+      # is moved to this version when it is absent, an older pre-release or not a release
+      # version (the registry's 0.0.0-stage placeholder); a final latest, or a newer pre-release
+      # (a re-run of an older tag), is left alone: latest never goes back. A final release was
+      # published under the dist-tag chosen above. The dist-tags are read strictly: any error,
+      # or an answer that is not a dist-tags object, fails.
       - name: Move latest to this pre-release while there is no final release
         env:
           NODE_AUTH_TOKEN: ${{ secrets.SDK_NPM_AUTH_TOKEN }}
@@ -711,7 +737,7 @@ jobs:
           set -euo pipefail
           case "$TAG" in
             *-*) ;;
-            *) echo "$TAG is a final release, published as latest: no dist-tag to move"; exit 0 ;;
+            *) echo "$TAG is a final release, published under the dist-tag chosen for it: no dist-tag to move"; exit 0 ;;
           esac
           # Platform packages first, the main package last, as they were published.
           names=()
@@ -751,7 +777,9 @@ jobs:
           if key(version)[3] == 3:
               sys.exit("%s is not a pre-release" % version)
           latest = tags.get("latest")
-          if latest is None:
+          if isinstance(latest, str) and not PAT.match(latest):
+              print("move: latest is %s, not a release version; latest becomes %s" % (latest, version))
+          elif latest is None:
               print("move: no latest; latest becomes %s" % version)
           elif key(latest)[3] == 3:
               print("keep: latest is the final release %s; left alone" % latest)
@@ -769,52 +797,13 @@ jobs:
             esac
           done
       # After everything: each name has this version; for a pre-release, next is this version
-      # (or a newer one, when this is a re-run of an older tag); latest is a final version once
-      # there is one, and the highest version until then.
+      # (or a newer one, when this is a re-run of an older tag); latest is the highest final
+      # version once there is one, and the highest version until then. The registry applies a
+      # publish's dist-tag and a dist-tag add ("being processed", npm says) minutes later, so the
+      # check is polled, with the same bounded wait, until it passes; a state still wrong when
+      # the wait runs out fails, with every problem.
       - name: Check the dist-tags
-        run: |
-          set -euo pipefail
-          bad=0
-          for t in packages/npm-pack/*.tgz; do
-            m=$(tar -xOzf "$t" package/package.json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["name"], d["version"])')
-            read -r name version <<<"$m"
-            view=$(npm view "$name" dist-tags versions --json --prefer-online)
-            if ! VIEW_JSON="$view" python3 - "$name" "$version" <<'PY'
-          import json, os, re, sys
-          PAT = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-(alpha|beta|rc)\.(0|[1-9][0-9]*))?$")
-          def key(v):
-              a, b, c, kind, n = PAT.match(v).groups()
-              return (int(a), int(b), int(c), ["alpha", "beta", "rc", None].index(kind), int(n or 0))
-          def final(v):
-              return isinstance(v, str) and PAT.match(v) is not None and PAT.match(v).group(4) is None
-          name, version = sys.argv[1:3]
-          view = json.loads(os.environ["VIEW_JSON"])
-          tags, versions = view["dist-tags"], view["versions"]
-          if isinstance(versions, str):
-              versions = [versions]
-          print("%s: %s" % (name, ", ".join("%s %s" % kv for kv in sorted(tags.items()))))
-          releases = [v for v in versions if isinstance(v, str) and PAT.match(v)]
-          latest = tags.get("latest")
-          problems = []
-          if version not in versions:
-              problems.append("%s is not published" % version)
-          nxt = tags.get("next")
-          if not final(version) and nxt != version and not (isinstance(nxt, str) and PAT.match(nxt) and key(nxt) > key(version)):
-              problems.append("next is %s, not %s or a newer pre-release" % (nxt, version))
-          if any(final(v) for v in releases):
-              if not final(latest):
-                  problems.append("latest is %s, not a final release, and there is one" % latest)
-          elif latest != max(releases, key=key, default=None):
-              problems.append("latest is %s, not the highest pre-release %s" % (latest, max(releases, key=key, default=None)))
-          for p in problems:
-              print("%s: %s" % (name, p), file=sys.stderr)
-          sys.exit(1 if problems else 0)
-          PY
-            then
-              bad=1
-            fi
-          done
-          exit "$bad"
+        run: python3 packages/registry.py check packages/npm-pack/*.tgz
 
   homebrew:
     name: Publish the Homebrew cask

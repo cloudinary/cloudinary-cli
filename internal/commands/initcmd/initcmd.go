@@ -1,9 +1,9 @@
 // Package initcmd is the `cld init` command: it leaves a person or an agent
 // with working credentials. When credentials resolve from any source it reports and checks them
 // and changes nothing. When none are configured it creates a claimable cloud (off a terminal at
-// once; on a terminal after asking, where connecting an account by pasting its CLOUDINARY_URL
-// is the other answer) and saves it as a configuration through `cld config`'s own save path
-// (configcmd.Save). A credentials error other than "none configured" is returned as it is:
+// once; on a terminal after asking, where connecting an account, by browser sign-in through cld
+// login's flow or by pasting its CLOUDINARY_URL, are the other answers) and saves it as a
+// configuration through `cld config`'s own save path (configcmd.Save). A credentials error other than "none configured" is returned as it is:
 // cld init never provisions over a broken setup.
 //
 // Run never writes to a stream; prompts go through internal/core/interact. The API secret is
@@ -45,10 +45,13 @@ changes nothing. When none are, it creates a claimable cloud: a Cloudinary cloud
 once, delivers media only to the addresses it was created from, and is removed after about 24
 hours unless a person claims it with the claim link in the result. Off a terminal it creates
 one without asking; so it does at a terminal with --no-input (--non-interactive) or CI=true or
-CI=1, which mean nobody is there to answer. At a terminal that can prompt it asks first, and also
-offers to connect an account you have by pasting its CLOUDINARY_URL (not shown as you type).
---claimable creates without asking. Configurations saved with none the default are left alone
-unless --claimable is given; a partial or broken setup is reported, never replaced.
+CI=1, which mean nobody is there to answer. At a terminal that can prompt it asks first, with an
+arrow-key list (typed answers with CLD_PLAIN_PROMPTS=1), and also offers to connect an account
+you have: by signing in with a browser (as cld login), or with an API key by pasting its
+CLOUDINARY_URL (not shown as you type). What it connects becomes the default. --claimable
+creates without asking.
+Configurations saved with none the default are left alone unless --claimable is given; a partial
+or broken setup is reported, never replaced.
 
 The new cloud is saved as cld config -n saves one, and made the default: the secret and the
 claim link in the system keychain when one is usable, otherwise in the config file with a
@@ -112,8 +115,10 @@ func DefaultFields() []string {
 
 // Values of action.
 const (
-	ActionCreated     = "created"
-	ActionConnected   = "connected"
+	ActionCreated   = "created"
+	ActionConnected = "connected"
+	// ActionSignedIn is an account connected by browser sign-in.
+	ActionSignedIn    = "signed in"
 	ActionExisting    = "existing"
 	ActionWouldCreate = "would create"
 	ActionWouldUse    = "would use"
@@ -124,16 +129,79 @@ const (
 	ActionWouldMarkClaimed = "would mark claimed"
 )
 
-// The answers to the question asked on a terminal with nothing configured.
+// The answers to the question asked on a terminal with nothing configured. ChoiceAccount is
+// left out with --env-file (QuestionEnvFile).
 const (
-	ChoiceAccount   = "account"
+	// ChoiceAccount connects an account by browser sign-in (cld login's flow).
+	ChoiceAccount = "account"
+	// ChoicePaste connects an account by pasting its CLOUDINARY_URL.
+	ChoicePaste     = "paste"
 	ChoiceClaimable = "claimable"
 	ChoiceNothing   = "nothing"
 )
 
 // Question is the question asked on a terminal with nothing configured.
-const Question = "No Cloudinary credentials are set up. Connect an account you have (account), " +
-	"create a temporary claimable cloud (claimable), or do nothing?"
+const Question = "No Cloudinary credentials are set up. Connect an account you have, by signing in with a browser (account) " +
+	"or by pasting its CLOUDINARY_URL (paste); create a temporary claimable cloud (claimable); or do nothing?"
+
+// QuestionEnvFile is the question with --env-file: the file takes a CLOUDINARY_URL line with the
+// API secret, which a browser sign-in does not give, so sign-in is not offered.
+const QuestionEnvFile = "No Cloudinary credentials are set up. Connect an account you have by pasting its CLOUDINARY_URL " +
+	"(paste; a browser sign-in gives no API secret for --env-file), create a temporary claimable cloud (claimable), or do nothing?"
+
+// NothingTip is the tip after the answer nothing (or a cancelled selection): every way in.
+const NothingTip = "Run cld init again to sign in with a browser (or cld login), run cld init --claimable for a temporary cloud, " +
+	"or save an account's address with cld config -n <name> <address>."
+
+// The selection drawn instead of Question (or QuestionEnvFile) where an arrow-key picker can be
+// drawn: SelectQuestion, its lines split by "\n", then one row per answer (selectOptions), and
+// SelectEnvFileNote under the question with --env-file.
+const (
+	SelectQuestion    = "No Cloudinary credentials are set up.\nHow do you want to connect?"
+	SelectEnvFileNote = "Sign-in is not offered: --env-file needs an API secret, which a browser sign-in does not give."
+)
+
+// selectOptions are the selection's rows, in order: browser sign-in first (and so under the
+// cursor at the start), a temporary cloud, an API key (the least safe way in: a secret pasted
+// into a terminal, so last of the three), and nothing. With --env-file the sign-in row is left
+// out. where is the store a pasted secret would go to (configcmd.StoreKeychain or StoreFile).
+func selectOptions(envFile bool, where string) []interact.Option {
+	kept := "kept in the keychain"
+	if where == configcmd.StoreFile {
+		kept = "kept in the config file"
+	}
+	rows := []interact.Option{
+		{Value: ChoiceAccount, Label: "Sign in with a browser", Detail: "use a Cloudinary account you have"},
+		{Value: ChoiceClaimable, Label: "Create a temporary cloud", Detail: "works at once; claim it within 24 hours to keep it"},
+		{Value: ChoicePaste, Label: "Use an API key", Detail: "paste a CLOUDINARY_URL; not shown, " + kept},
+		{Value: ChoiceNothing, Label: "Do nothing"},
+	}
+	if envFile {
+		return rows[1:]
+	}
+	return rows
+}
+
+// selection is the question asked at a terminal with nothing configured: a single-select
+// where the picker can be drawn, else the typed Question (QuestionEnvFile with --env-file)
+// with the same answers.
+func (o *Options) selection(rc *runctx.Context, envFile bool) interact.Selection {
+	where := o.Store
+	if where == "" {
+		where = configcmd.StoreFile
+		if rc.KeychainUsable() {
+			where = configcmd.StoreKeychain
+		}
+	}
+	// The typed prompt keeps its own wording and order of answers.
+	s := interact.Selection{Question: SelectQuestion, Options: selectOptions(envFile, where), Typed: Question, Flag: "--claimable",
+		TypedAnswers: []string{ChoiceAccount, ChoicePaste, ChoiceClaimable, ChoiceNothing}}
+	if envFile {
+		s.Note, s.Typed = SelectEnvFileNote, QuestionEnvFile
+		s.TypedAnswers = []string{ChoicePaste, ChoiceClaimable, ChoiceNothing}
+	}
+	return s
+}
 
 // PasteQuestion asks for an account's address; the answer is not shown.
 const PasteQuestion = "Paste the account's CLOUDINARY_URL (cloudinary://<api_key>:<api_secret>@<cloud_name>; not shown):"
@@ -193,7 +261,7 @@ func BindFlags(fs *pflag.FlagSet, o *Options) {
 	fs.BoolVar(&o.Claimable, "claimable", false, "With nothing set up, create a claimable cloud without asking")
 	fs.Var(textValue{&o.Name, &o.NameSet}, "name", "Save the new configuration as `name` (default: the cloud name)")
 	fs.Var(textValue{&o.Store, &o.StoreSet}, "store", "`where` the new secret goes: keychain or file (default: keychain when usable)")
-	fs.BoolVar(&o.SetDefault, "set-default", false, "Make a connected account the default (a created cloud always is)")
+	fs.BoolVar(&o.SetDefault, "set-default", false, "Make a replacement for an expired claimable cloud the default (anything else cld init sets up always is)")
 	fs.StringVar(&o.EnvFile, "env-file", "", "Also write the CLOUDINARY_URL line to this `file`")
 	fs.StringArrayVar(&o.IPs, "ip", nil, "Also deliver media to this `address` until claimed (repeatable, up to 3)")
 	fs.StringVar(&o.Email, "email", "", "Pre-fill the claim page with this email `address`")
@@ -295,17 +363,20 @@ func (o *Options) Run(rc *runctx.Context, _ []string) (output.Result, error) {
 		return o.wouldCreate(rc, target), nil
 	}
 	if !o.Claimable && interact.Interactive(rc) {
-		choice, err := interact.Choose(rc, Question, []string{ChoiceAccount, ChoiceClaimable, ChoiceNothing}, "--claimable")
+		choice, err := interact.Select(rc, o.selection(rc, target != nil))
 		if err != nil {
 			return output.Result{}, err
 		}
 		switch choice {
 		case ChoiceAccount:
+			return o.signIn(rc)
+		case ChoicePaste:
 			return o.connect(rc, target)
-		case ChoiceNothing:
+		case ChoiceNothing, "":
+			// "" is the picker cancelled (Esc or q): as the answer nothing.
 			res := output.Object(o.record(rec{action: ActionNone}))
 			res.Outcome = "Nothing was created or saved."
-			res.Tips = []string{"Run cld init --claimable for a temporary cloud, or save an account's address with cld config -n <name> <address>."}
+			res.Tips = []string{NothingTip}
 			return res, nil
 		}
 	}
@@ -653,7 +724,7 @@ func (o *Options) wouldCreate(rc *runctx.Context, target *envTarget) output.Resu
 	res.DryRun = true
 	res.Outcome = "Would create a claimable cloud and save it; nothing was sent or saved."
 	if !o.Claimable && interact.Interactive(rc) {
-		res.Outcome = "Would ask whether to connect an account or create a claimable cloud; nothing was asked, sent or saved."
+		res.Outcome = "Would ask whether to sign in with a browser, paste an account's CLOUDINARY_URL or create a claimable cloud; nothing was asked, opened, sent or saved."
 	}
 	return res
 }
@@ -752,7 +823,8 @@ func ipv6Warning(ips []string, addrs func() ([]net.Addr, error)) string {
 }
 
 // connect asks for an account's address on the terminal, without showing it, and saves it as
-// cld config -n would (checked with the service unless --no-check).
+// cld config -n would (checked with the service unless --no-check), always as the default: cld
+// init never ends with configurations saved and none the default.
 func (o *Options) connect(rc *runctx.Context, target *envTarget) (output.Result, error) {
 	answer, err := interact.AskHidden(rc, PasteQuestion, "cld config -n <name> <address>")
 	// Declared before anything else, an error included, can show it.
@@ -762,7 +834,7 @@ func (o *Options) connect(rc *runctx.Context, target *envTarget) (output.Result,
 	}
 	address := pastedAddress(answer)
 	saved, err := configcmd.Save(rc, configcmd.SaveInput{
-		Name: o.Name, Address: address, Store: o.Store, SetDefault: o.SetDefault, NoCheck: o.NoCheck,
+		Name: o.Name, Address: address, Store: o.Store, SetDefault: true, NoCheck: o.NoCheck,
 	})
 	if err != nil {
 		return output.Result{}, err

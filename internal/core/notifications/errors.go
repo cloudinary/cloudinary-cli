@@ -70,10 +70,12 @@ type serviceError struct {
 		Details struct {
 			Reason string `json:"reason"`
 		} `json:"details"`
+		RequestID string `json:"request_id"`
 	} `json:"error"`
 }
 
-// refusalError maps one refusal of the notification service.
+// refusalError maps one refusal of the notification service, keeping the request ID the
+// service gave it (the envelope's request_id, else the X-Request-Id header).
 func refusalError(status int, header http.Header, body []byte, retryAfter *int) *clierr.Error {
 	var env serviceError
 	var bare string
@@ -95,6 +97,12 @@ func refusalError(status int, header http.Header, body []byte, retryAfter *int) 
 		reason = msg
 	}
 	e := clierr.FromHTTP(status, msg, retryAfter)
+	// The envelope's request_id is the service's own, as its reason is preferred to the header;
+	// X-Request-Id is used when the body names none. Either must be in the accepted form.
+	e.RequestID = clierr.RequestID(env.Error.RequestID)
+	if e.RequestID == "" {
+		e.RequestID = clierr.RequestIDFrom(header)
+	}
 	shown := oneLine(msg)
 	switch {
 	case status == http.StatusUnauthorized:

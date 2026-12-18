@@ -29,7 +29,9 @@ when the release has them) and, when the GitHub CLI is installed and signed in, 
 provenance with `gh attestation verify`; without the GitHub CLI it goes on with the checksums
 alone, unless you add `--require-attestation`. When it is done it says where `cld` is and what was
 verified; `--verbose` shows each check in full, and why any was skipped. `--quiet` hides the
-progress lines.
+progress lines. A download that fails on the network, or on a server error, is tried up to three
+times in all; `CLD_INSTALL_RETRIES` and `CLD_INSTALL_RETRY_DELAY` (seconds between attempts,
+default 2) change that.
 
 pip (`--pre` is needed while 2.0 is a pre-release; without it pip installs the 1.x Python CLI):
 
@@ -58,9 +60,10 @@ Get credentials. Either sign in with your Cloudinary account in a browser:
 cld login
 ```
 
-or let `cld init` set you up: it uses credentials you already have (`CLOUDINARY_URL`), or creates
-a temporary claimable cloud that works at once. Claim it within about 24 hours with the link in
-its result to keep it.
+or let `cld init` set you up: it uses credentials you already have (`CLOUDINARY_URL`). With none,
+at a terminal it lets you choose, with the arrow keys, to sign in with a browser, create a
+temporary claimable cloud that works at once, or use an API key (paste your account's
+`CLOUDINARY_URL`); off a terminal it creates the claimable cloud. Claim it within about 24 hours with the link in its result to keep it.
 
 ```bash
 cld init
@@ -81,7 +84,8 @@ cld url products/shoe c_fill,g_auto,h_200,w_300/f_auto/q_auto
 - `cld learn` prints one guide for agents: the rules, the commands, common workflows, the error
   codes and the rules for transformations. It needs no credentials and makes no network call.
 - `--json` prints the data as one JSON document on stdout, and ends stderr with a one-line JSON
-  summary: `ok`, and on failure an error code, exit code and fix. Stdout carries only data.
+  summary: `ok`, and on failure an error code, exit code and fix, and the request ID when
+  Cloudinary gave one. Stdout carries only data.
 - Error codes and exit codes are fixed: `cld errors` lists them with how to fix each one.
 - `cld` never prompts when stdin is not a terminal, with `--no-input`, or when `CI=true`; it
   fails at once and names the flag to pass instead (such as `--yes`).

@@ -411,7 +411,8 @@ def summary_schema_errors(obj):
 
     if "error" in obj:
         e = obj["error"]
-        fields = ["code", "exit_code", "message", "fix", "http_status", "api_message", "retry_after"]
+        fields = ["code", "exit_code", "message", "fix", "http_status", "api_message", "retry_after",
+                  "request_id"]
         if _object(e, "error", ["code", "exit_code", "message", "fix"], fields, errs):
             if "code" in e and e["code"] not in ERROR_TABLE:
                 errs.append("error.code: %r not in the closed list" % (e["code"],))
@@ -426,6 +427,9 @@ def summary_schema_errors(obj):
                 errs.append("error.api_message: not a string")
             if "retry_after" in e and not (is_int(e["retry_after"]) and e["retry_after"] >= 0):
                 errs.append("error.retry_after: not an integer >= 0")
+            if "request_id" in e and not (isinstance(e["request_id"], str)
+                                          and re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", e["request_id"])):
+                errs.append("error.request_id: not 1-128 characters of [A-Za-z0-9._:-]")
 
     if "items" in obj:
         i = obj["items"]

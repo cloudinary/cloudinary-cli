@@ -190,12 +190,12 @@ func TestServerMessageInErrorMessage(t *testing.T) {
 		`{"error":{"message":"` + long + `"}}`:          "The API rejected the request (HTTP 400): " + long[:300] + "...",
 		`{"error":{"message":"   "}}`:                   "The API rejected the request (HTTP 400).",
 	} {
-		e := (*Client)(nil).errorFromResponse(400, []byte(body), nil)
+		e := (*Client)(nil).errorFromResponse(400, nil, []byte(body), nil)
 		if e.Message != want {
 			t.Errorf("%.40s: message %q, want %q", body, e.Message, want)
 		}
 	}
-	if e := (*Client)(nil).errorFromResponse(400, []byte(`{"error":{"message":"`+long+`"}}`), nil); e.APIMessage != long {
+	if e := (*Client)(nil).errorFromResponse(400, nil, []byte(`{"error":{"message":"`+long+`"}}`), nil); e.APIMessage != long {
 		t.Error("APIMessage was cut")
 	}
 }

@@ -156,7 +156,7 @@ func (c *Client) Refresh(ctx context.Context, refresh string) (Grant, error) {
 
 // Revoke revokes token at the server (RFC 7009).
 func (c *Client) Revoke(ctx context.Context, token string) error {
-	status, body, err := c.post(ctx, "/oauth2/revoke", url.Values{
+	status, header, body, err := c.post(ctx, "/oauth2/revoke", url.Values{
 		"token":           {token},
 		"token_type_hint": {"refresh_token"},
 		"client_id":       {c.ClientID},
@@ -167,12 +167,12 @@ func (c *Client) Revoke(ctx context.Context, token string) error {
 	if status >= 200 && status <= 299 {
 		return nil
 	}
-	return c.answerError(status, body, false)
+	return c.answerError(status, header, body, false)
 }
 
 // token calls the token endpoint and reads the grant.
 func (c *Client) token(ctx context.Context, form url.Values, refreshing bool) (Grant, error) {
-	status, body, err := c.post(ctx, "/oauth2/token", form)
+	status, header, body, err := c.post(ctx, "/oauth2/token", form)
 	if err != nil {
 		return Grant{}, err
 	}
@@ -191,7 +191,7 @@ func (c *Client) token(ctx context.Context, form url.Values, refreshing bool) (G
 		c.declare(t)
 	}
 	if status < 200 || status > 299 {
-		return Grant{}, c.answerError(status, body, refreshing)
+		return Grant{}, c.answerError(status, header, body, refreshing)
 	}
 	if doc.Access == "" {
 		e := clierr.New(clierr.API, "The sign-in service answered without an access token.")
@@ -211,17 +211,17 @@ func (c *Client) declare(s string) {
 	}
 }
 
-// post sends one form to the authorization server and returns the status and body.
-func (c *Client) post(ctx context.Context, path string, form url.Values) (int, []byte, error) {
+// post sends one form to the authorization server and returns the status, header and body.
+func (c *Client) post(ctx context.Context, path string, form url.Values) (int, http.Header, []byte, error) {
 	if c.HTTP == nil {
-		return 0, nil, clierr.New(clierr.Internal, "the sign-in client has no HTTP sender")
+		return 0, nil, nil, clierr.New(clierr.Internal, "the sign-in client has no HTTP sender")
 	}
 	if !AllowedIssuer(c.Issuer) {
 		// Checked again where a token is sent, whatever the caller checked: a stored issuer
 		// may have been edited.
 		e := clierr.New(clierr.AuthMissing, "The authorization server of this sign-in is not one cld signs in with; nothing was sent.")
 		e.Fix = "Sign in again with cld login."
-		return 0, nil, e
+		return 0, nil, nil, e
 	}
 	timeout := c.Timeout
 	if timeout <= 0 {
@@ -231,21 +231,21 @@ func (c *Client) post(ctx context.Context, path string, form url.Values) (int, [
 	defer cancel()
 	req, err := http.NewRequestWithContext(actx, http.MethodPost, c.Issuer+path, strings.NewReader(form.Encode()))
 	if err != nil {
-		return 0, nil, clierr.New(clierr.Internal, "could not build the request to the sign-in service")
+		return 0, nil, nil, clierr.New(clierr.Internal, "could not build the request to the sign-in service")
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", c.UserAgent)
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return 0, nil, c.sendError(ctx, actx, err, timeout)
+		return 0, nil, nil, c.sendError(ctx, actx, err, timeout)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
 	if err != nil {
-		return 0, nil, c.sendError(ctx, actx, err, timeout)
+		return 0, nil, nil, c.sendError(ctx, actx, err, timeout)
 	}
-	return resp.StatusCode, body, nil
+	return resp.StatusCode, resp.Header, body, nil
 }
 
 // sendError maps a failure to reach the server, from the contexts and the error's type only.
@@ -286,8 +286,19 @@ var deadGrant = map[string]bool{"invalid_grant": true, "invalid_token": true, "u
 var ErrDeadGrant = errors.New("signin: the refresh token is no longer accepted")
 
 // answerError is the error for a refusal from the authorization server. Only its OAuth error
-// code is used, never its description, which may echo what was sent.
-func (c *Client) answerError(status int, body []byte, refreshing bool) error {
+// code is used, never its description, which may echo what was sent. The request ID in header
+// (X-Request-Id, in the accepted form) is kept on the error.
+func (c *Client) answerError(status int, header http.Header, body []byte, refreshing bool) error {
+	e := c.refusal(status, body, refreshing)
+	var ce *clierr.Error
+	if errors.As(e, &ce) {
+		ce.RequestID = clierr.RequestIDFrom(header)
+	}
+	return e
+}
+
+// refusal is answerError without the request ID.
+func (c *Client) refusal(status int, body []byte, refreshing bool) error {
 	if IsBotFilter(status, body) {
 		e := clierr.New(clierr.Network, fmt.Sprintf("A bot filter in front of the sign-in service %s refused the request (HTTP 403); the sign-in service itself did not answer.", c.Issuer))
 		e.Fix = "Run the same command again later; if it keeps happening, check for a proxy or VPN that changes requests, or use an API key: cld init, or cld config -n <name> <address>."

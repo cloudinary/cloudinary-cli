@@ -86,6 +86,9 @@ type Error struct {
 	HTTPStatus int    // 0 = not an API error
 	APIMessage string // the server's own message, unchanged
 	RetryAfter *int   // seconds; RATE_LIMITED only; nil = absent (0 is a valid value)
+	// RequestID is the service's ID for the request that failed, in the form RequestID accepts;
+	// "" = none. Shown so a failure can be reported to Cloudinary support.
+	RequestID string
 }
 
 // Error returns the human-readable message.
