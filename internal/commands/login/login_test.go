@@ -231,3 +231,61 @@ func TestLogoutWriteFailsKeepsSignIn(t *testing.T) {
 		t.Errorf("revoked %d", len(srv.Revoked()))
 	}
 }
+
+// SignIn with a prepare hook (cld init's use): the hook gets the clouds that passed their
+// checks, in order; a renamed one is saved under its new name, and the one it names is made the
+// default even though the first-save rule would have picked the first.
+func TestSignInPrepareHook(t *testing.T) {
+	t.Parallel()
+	srv := signintest.New(t)
+	srv.Clouds["staging"] = true
+	home := t.TempDir()
+	rc := loginRC(t, srv, home, "")
+	o := person()
+	o.Clouds = []string{"demo", "staging"}
+	var got []Target
+	o.SetPrepare(func(_ *runctx.Context, good []Target) ([]Target, string, error) {
+		got = append([]Target(nil), good...)
+		good[1].Name = "stage"
+		return good, "stage", nil
+	})
+	out, err := o.SignIn(rc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0] != (Target{Name: "demo", Cloud: "demo"}) || got[1] != (Target{Name: "staging", Cloud: "staging"}) {
+		t.Errorf("the hook got %+v", got)
+	}
+	if len(out.Saved) != 2 || out.Saved[0].Default != DefaultNo || out.Saved[1] != (SavedConfig{Name: "stage", Cloud: "staging", Action: ActionSaved, Default: DefaultMade}) {
+		t.Errorf("saved %+v", out.Saved)
+	}
+	if len(out.Items) != 2 || out.Items[1].Name != "stage" || out.Account != signintest.AccountID {
+		t.Errorf("items %+v", out.Items)
+	}
+	p, err := config.LoadProfiles(filepath.Join(home, config.ProfilesFileName))
+	if err != nil || p.Default() != "stage" {
+		t.Errorf("default %q, %v", p.Default(), err)
+	}
+}
+
+// A prepare hook that fails ends the sign-in: the grant is revoked and nothing is saved.
+func TestSignInPrepareHookFails(t *testing.T) {
+	t.Parallel()
+	srv := signintest.New(t)
+	home := t.TempDir()
+	rc := loginRC(t, srv, home, "")
+	o := person()
+	o.Clouds = []string{"demo"}
+	o.SetPrepare(func(*runctx.Context, []Target) ([]Target, string, error) {
+		return nil, "", clierr.New(clierr.Usage, "no")
+	})
+	if _, err := o.SignIn(rc); err == nil {
+		t.Fatal("the sign-in succeeded")
+	}
+	if len(srv.Revoked()) != 1 {
+		t.Errorf("revoked %d", len(srv.Revoked()))
+	}
+	if _, err := os.Stat(filepath.Join(home, config.ProfilesFileName)); err == nil {
+		t.Error("something was saved")
+	}
+}

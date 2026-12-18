@@ -38,6 +38,10 @@
 # prints on stdout where cld is, one line saying what was verified, and what to run next.
 # --verbose (or CLD_INSTALL_VERBOSE=1) prints instead each check in full, and each check that
 # could not be made, with why.
+# A download that fails in a way that can pass (the host cannot be resolved or reached, the
+# connection breaks off, a timeout, HTTP 5xx, 429 or 408) is tried again, up to
+# CLD_INSTALL_RETRIES attempts in all (default 3), CLD_INSTALL_RETRY_DELAY seconds apart
+# (default 2); a step line says so. Any other answer, such as HTTP 404 or 403, fails at once.
 # Exit codes: 0 installed, 1 failed (a message on stderr). It never prompts and never uses sudo.
 
 set -eu
@@ -149,6 +153,15 @@ version="${version#v}"
 case "$version" in
 *[!0-9A-Za-z.+-]*) fail "not a version: $version" ;;
 esac
+retries="${CLD_INSTALL_RETRIES:-3}"
+case "$retries" in
+*[!0-9]*) fail "CLD_INSTALL_RETRIES must be a number of attempts, 1 or more: $retries" ;;
+esac
+[ "$retries" -ge 1 ] || fail "CLD_INSTALL_RETRIES must be a number of attempts, 1 or more: $retries"
+retry_delay="${CLD_INSTALL_RETRY_DELAY:-2}"
+case "$retry_delay" in
+*[!0-9]*) fail "CLD_INSTALL_RETRY_DELAY must be a whole number of seconds: $retry_delay" ;;
+esac
 
 # Progress: a line per step on stderr, dimmed on a terminal that takes colour, and the download
 # tool's own progress bar for the archive when stderr is a terminal. --quiet turns both off.
@@ -238,6 +251,9 @@ trap 'exit 1' HUP INT TERM
 # fetch_optional <url> <file>: as fetch, for a file a release may not have. Returns 0 when it was
 # fetched, 2 when the server says it is not there (HTTP 404), 1 for any other failure; it keeps
 # the file only when it returns 0.
+# Both try again, up to $retries attempts in all, when an attempt fails in a way that can pass
+# (see transient); a failed attempt's file is removed before the next. When they give up on such
+# a failure they set gave_up=1, and fetch_failed says what happened and what to do.
 optional_status() {
 	case "$status" in
 	200) return 0 ;;
@@ -251,49 +267,190 @@ optional_status() {
 		;;
 	esac
 }
+
+# host_of <url>: the host name in a URL.
+host_of() {
+	h="${1#*://}"
+	h="${h%%/*}"
+	h="${h%%\?*}"
+	case "$h" in
+	\[*) h="${h%%]*}]" ;;
+	*) h="${h%%:*}" ;;
+	esac
+	printf '%s' "$h"
+}
+
+# transient: whether the attempt that just failed can pass on another try, from the HTTP status
+# of the last answer ($status, empty or 000 when there was none) and the tool's exit code ($rc).
+# The status decides first: HTTP 5xx, 429 and 408 can pass; any other HTTP error (404, 403, 401,
+# ...) is an answer, even when curl reports it with another exit code than 22 (as some curl
+# versions do over HTTP/2). Without an HTTP error, the exit code decides: for curl, a host that
+# cannot be resolved (6) or reached (7), a timeout (28), a failed TLS handshake (35), a
+# connection that broke off (16, 18, 52, 55, 56, 92, 95); for wget, a network failure (4), and
+# for BusyBox wget, which exits 1 for everything, any failure. Sets why (what happened, for the
+# messages) and server (1 when the server answered with an error, 0 when the network failed).
+transient() {
+	h=$(host_of "${eff:-$fetch_url}")
+	server=0
+	case "$status" in
+	5[0-9][0-9] | 429 | 408)
+		server=1
+		why="$h answered HTTP $status"
+		return 0
+		;;
+	[4-9][0-9][0-9]) return 1 ;;
+	esac
+	case "$downloader:$rc" in
+	curl:6 | curl:7 | curl:16 | curl:18 | curl:28 | curl:35 | curl:52 | curl:55 | curl:56 | curl:92 | curl:95) ;;
+	wget:4) ;;
+	wget:1) is_busybox || return 1 ;;
+	*) return 1 ;;
+	esac
+	case "$status" in
+	2[0-9][0-9]) why="the connection to $h broke off" ;;
+	*) why="could not reach $h" ;;
+	esac
+	return 0
+}
+
+# show_err: prints what the tool said on stderr in the attempt that just ended, when it was kept
+# back (see get), and forgets it.
+show_err() {
+	if [ -s "$tmp/fetch.err" ]; then cat "$tmp/fetch.err" >&2; fi
+	rm -f "$tmp/fetch.err"
+}
+
+# fetch_try <url> <file> <kind: bar, optional or empty>: get, tried again while the failure can
+# pass. Returns 0 when the file was fetched. With --quiet, what the tool says about an attempt
+# that is tried again is not shown; about the last attempt it is.
+fetch_try() {
+	fetch_url="$1"
+	gave_up=0
+	attempt=1
+	while :; do
+		eff=""
+		status=""
+		get "$1" "$2" "$3"
+		if [ "$rc" = 0 ]; then
+			if [ "$3" != optional ]; then
+				rm -f "$tmp/fetch.err"
+				return 0
+			fi
+			case "$status" in 2[0-9][0-9])
+				rm -f "$tmp/fetch.err"
+				return 0
+				;;
+			esac
+		fi
+		rm -f "$2"
+		if ! transient; then
+			show_err
+			return 1
+		fi
+		if [ "$attempt" -ge "$retries" ]; then
+			gave_up=1
+			show_err
+			return 1
+		fi
+		if [ "$quiet" = 1 ]; then rm -f "$tmp/fetch.err"; else show_err; fi
+		case "$retry_delay" in
+		0) step "Attempt $attempt of $retries failed: $why; retrying..." ;;
+		1) step "Attempt $attempt of $retries failed: $why; retrying in 1 second..." ;;
+		*) step "Attempt $attempt of $retries failed: $why; retrying in $retry_delay seconds..." ;;
+		esac
+		if [ "$retry_delay" -gt 0 ]; then sleep "$retry_delay"; fi
+		attempt=$((attempt + 1))
+	done
+}
+fetch() { fetch_try "$1" "$2" "${3:-}"; }
+fetch_optional() {
+	if fetch_try "$1" "$2" optional; then
+		status=200
+	elif [ "$gave_up" = 1 ] || [ "$status" != 404 ]; then
+		status=""
+	fi
+	optional_status "$2"
+}
+
+# fetch_failed <what> [<more>]: fails with "<what><more>", or, when the last fetch gave up on a
+# failure that can pass, with what happened, after how many attempts, and what to do.
+fetch_failed() {
+	if [ "$gave_up" = 1 ]; then
+		tries="$retries attempts"
+		[ "$retries" != 1 ] || tries="1 attempt"
+		if [ "$server" = 1 ]; then
+			cause="This is usually a passing problem on the server; running the same command again often works."
+		else
+			cause="This is usually the network (DNS, a VPN or a filter); running the same command again often works."
+		fi
+		fail "$1: $why ($tries)
+$cause
+cld can also be installed with pip or npm:
+  pip install --pre cloudinary-cli
+  npm install -g @cloudinary/cli@next"
+	fi
+	fail "$1${2:-}"
+}
+
+# get <url> <file> <kind>: one attempt. Sets rc (the tool's exit code), status (the HTTP status of
+# the last answer, when known) and eff (the address of the last request, after redirects, when
+# known). What the tool says on stderr goes straight to stderr, except where it must be read or
+# with --quiet: then it is kept in $tmp/fetch.err, for show_err.
 if [ "$remote" = 1 ]; then
 	if command -v curl >/dev/null 2>&1; then
-		fetch() {
+		downloader=curl
+		get() {
 			shown=-s
-			if [ "${3:-}" = bar ] && [ "$bar" = 1 ]; then shown=--progress-bar; fi
-			case "$1" in
-			https://*) curl -fSL "$shown" --proto '=https' --proto-redir '=https' -o "$2" "$1" ;;
-			*) curl -fS "$shown" --proto '=http' --max-redirs 0 -o "$2" "$1" ;;
+			if [ "$3" = bar ] && [ "$bar" = 1 ]; then shown=--progress-bar; fi
+			if [ "$quiet" = 1 ]; then exec 4>"$tmp/fetch.err"; else exec 4>&2; fi
+			rc=0
+			# -w: the status and address of the last request, on stdout even when curl fails.
+			case "$3:$1" in
+			optional:https://*) w=$(curl -sSL --proto '=https' --proto-redir '=https' -o "$2" -w '%{http_code} %{url_effective}' "$1" 2>&4) || rc=$? ;;
+			optional:*) w=$(curl -sS --proto '=http' --max-redirs 0 -o "$2" -w '%{http_code} %{url_effective}' "$1" 2>&4) || rc=$? ;;
+			*:https://*) w=$(curl -fSL "$shown" --proto '=https' --proto-redir '=https' -o "$2" -w '%{http_code} %{url_effective}' "$1" 2>&4) || rc=$? ;;
+			*) w=$(curl -fS "$shown" --proto '=http' --max-redirs 0 -o "$2" -w '%{http_code} %{url_effective}' "$1" 2>&4) || rc=$? ;;
 			esac
-		}
-		fetch_optional() {
-			case "$1" in
-			https://*) status=$(curl -sSL --proto '=https' --proto-redir '=https' -o "$2" -w '%{http_code}' "$1") || status="" ;;
-			*) status=$(curl -sS --proto '=http' --max-redirs 0 -o "$2" -w '%{http_code}' "$1") || status="" ;;
-			esac
-			optional_status "$2"
+			exec 4>&-
+			status="${w%% *}"
+			case "$w" in *" "*) eff="${w#* }" ;; esac
 		}
 	elif command -v wget >/dev/null 2>&1; then
+		downloader=wget
 		wget_bar=0
 		if [ "$bar" = 1 ] && wget --help 2>&1 | grep -q -- --show-progress; then wget_bar=1; fi
-		fetch() {
-			if [ "${3:-}" = bar ] && [ "$wget_bar" = 1 ]; then
-				case "$1" in
-				https://*) wget -q --show-progress -O "$2" "$1" ;;
-				*) wget -q --show-progress --max-redirect=0 -O "$2" "$1" ;;
-				esac
-				return
+		wget_busybox=""
+		is_busybox() {
+			if [ -z "$wget_busybox" ]; then
+				wget_busybox=0
+				if wget --help 2>&1 | grep -q BusyBox; then wget_busybox=1; fi
 			fi
-			case "$1" in
-			https://*) wget -q -O "$2" "$1" ;;
-			*) wget -q --max-redirect=0 -O "$2" "$1" ;;
-			esac
+			[ "$wget_busybox" = 1 ]
 		}
-		fetch_optional() {
-			status=""
+		get() {
+			rc=0
+			# With its progress bar, wget's stderr is the terminal, so the status of an HTTP
+			# error (exit 8) is not known, and it is not tried again.
+			if [ "$3" = bar ] && [ "$wget_bar" = 1 ]; then
+				case "$1" in
+				https://*) wget -q --show-progress -O "$2" "$1" || rc=$? ;;
+				*) wget -q --show-progress --max-redirect=0 -O "$2" "$1" || rc=$? ;;
+				esac
+				return 0
+			fi
+			# -S: the answers' headers on stderr, indented, from which the last status and
+			# redirect are read; the other lines are wget's messages.
 			case "$1" in
-			https://*) wget -q -S -O "$2" "$1" 2>"$2.headers" ;;
-			*) wget -q -S --max-redirect=0 -O "$2" "$1" 2>"$2.headers" ;;
-			esac && status=200
-			# wget exits non-zero for an HTTP error: the last status line says which.
-			[ -n "$status" ] || status=$(awk '$1 ~ /^HTTP\// { s = $2 } END { print s }' "$2.headers")
-			rm -f "$2.headers"
-			optional_status "$2"
+			https://*) wget -q -O "$2" -S "$1" 2>"$tmp/fetch.log" || rc=$? ;;
+			*) wget -q --max-redirect=0 -O "$2" -S "$1" 2>"$tmp/fetch.log" || rc=$? ;;
+			esac
+			status=$(awk '$1 ~ /^HTTP\// { s = $2 } END { print s }' "$tmp/fetch.log")
+			if [ "$rc" = 0 ] && [ -z "$status" ]; then status=200; fi
+			eff=$(awk 'tolower($1) == "location:" { l = $2 } END { print l }' "$tmp/fetch.log" | tr -d '\r')
+			case "$eff" in http://* | https://*) ;; *) eff="" ;; esac
+			grep -v '^ ' "$tmp/fetch.log" >"$tmp/fetch.err" || true
+			rm -f "$tmp/fetch.log"
+			if [ "$quiet" = 0 ]; then show_err; fi
 		}
 	else
 		fail "neither curl nor wget is installed: install one, or download the release files and use --from <directory>"
@@ -363,7 +520,7 @@ if [ -n "$repo" ]; then
 			step "Finding the latest release..."
 		fi
 		fetch "$github_api/repos/$repo/releases?per_page=100" "$tmp/releases.json" ||
-			fail "cannot list the releases of $repo from $github_api (pass --version to skip the lookup)"
+			fetch_failed "cannot list the releases of $repo from $github_api" " (pass --version to skip the lookup)"
 		tag=""
 		while read -r t p d ok; do
 			[ "$d" = false ] && [ "$ok" = yes ] || continue
@@ -429,9 +586,9 @@ fi
 for name in "$archive" checksums.txt; do
 	if [ "$remote" = 1 ]; then
 		if [ "$name" = "$archive" ]; then
-			fetch "$from/$name" "$tmp/$name" bar || fail "cannot download $from/$name"
+			fetch "$from/$name" "$tmp/$name" bar || fetch_failed "cannot download $from/$name"
 		else
-			fetch "$from/$name" "$tmp/$name" || fail "cannot download $from/$name"
+			fetch "$from/$name" "$tmp/$name" || fetch_failed "cannot download $from/$name"
 		fi
 	else
 		[ -f "$from/$name" ] || fail "no $name in $from (version $version, $os/$arch)"
@@ -445,7 +602,7 @@ if [ "$remote" = 1 ]; then
 	if fetch_optional "$from/$sums512" "$tmp/$sums512"; then
 		have512=1
 	else
-		[ $? -eq 2 ] || fail "cannot download $from/$sums512"
+		[ $? -eq 2 ] || fetch_failed "cannot download $from/$sums512"
 	fi
 elif [ -e "$from/$sums512" ]; then
 	cp "$from/$sums512" "$tmp/$sums512" || fail "cannot copy $from/$sums512"

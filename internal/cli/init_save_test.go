@@ -187,7 +187,7 @@ func TestInitScopeStableWhenTheDirIsCreated(t *testing.T) {
 	c := newInitEnv(t)
 	c.kcOK = true
 	real = linkedMissingHome(t, c)
-	c.tty, c.stdin = true, "account\nCLOUDINARY_URL=cloudinary://111122223333444:"+pasted+"@mine\n"
+	c.tty, c.stdin = true, "paste\nCLOUDINARY_URL=cloudinary://111122223333444:"+pasted+"@mine\n"
 	if r := c.run("init", "--json"); r.code != 0 || !strings.Contains(r.stdout, `"action":"connected"`) {
 		t.Fatalf("connect: %q %q", r.stdout, r.stderr)
 	}

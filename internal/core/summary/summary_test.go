@@ -36,6 +36,13 @@ var contractExamples = []struct {
 		`{"ok":false,"error":{"code":"NOT_FOUND","exit_code":4,"message":"Asset not found.","fix":"Check the name; list what exists.","http_status":404,"api_message":"Resource not found - shoes"}}`,
 	},
 	{
+		Summary{Error: &clierr.Error{
+			Code: clierr.API, Message: "The API failed (HTTP 500): General Error.", Fix: "Retry in a moment; the server failed.",
+			HTTPStatus: 500, APIMessage: "General Error", RequestID: "0123456789abcdef0123456789abcdef",
+		}},
+		`{"ok":false,"error":{"code":"API","exit_code":6,"message":"The API failed (HTTP 500): General Error.","fix":"Retry in a moment; the server failed.","http_status":500,"api_message":"General Error","request_id":"0123456789abcdef0123456789abcdef"}}`,
+	},
+	{
 		Summary{
 			Error:    &clierr.Error{Code: clierr.Partial, Message: "2 of 5 items failed.", Fix: partialExampleFix},
 			Items:    &Items{Total: 5, Succeeded: 3, Failed: 2},
@@ -139,6 +146,14 @@ func TestJSONLineDetails(t *testing.T) {
 		{Summary{Completed: true, Error: &clierr.Error{Code: clierr.Usage, Message: "m.", Fix: "f."}},
 			`{"ok":false,"completed":true,"error":{"code":"USAGE","exit_code":2,"message":"m.","fix":"f."}}`},
 		{Summary{OK: true, Completed: true, Outcome: "Deleted a."}, `{"ok":true}`},
+		// request_id: kept when in the accepted form, left out (never empty) otherwise.
+		{Summary{Error: &clierr.Error{Code: clierr.API, Message: "m.", Fix: "f.", HTTPStatus: 502, RequestID: "a1.B2:c3-d_4"}},
+			`{"ok":false,"error":{"code":"API","exit_code":6,"message":"m.","fix":"f.","http_status":502,"request_id":"a1.B2:c3-d_4"}}`},
+		{Summary{Error: &clierr.Error{Code: clierr.API, Message: "m.", Fix: "f.", RequestID: "bad\x1b[31mid"}},
+			`{"ok":false,"error":{"code":"API","exit_code":6,"message":"m.","fix":"f."}}`},
+		{Summary{Error: &clierr.Error{Code: clierr.API, Message: "m.", Fix: "f.", RequestID: strings.Repeat("a", 129)}},
+			`{"ok":false,"error":{"code":"API","exit_code":6,"message":"m.","fix":"f."}}`},
+		{Summary{OK: true, Error: &clierr.Error{Code: clierr.API, RequestID: "abc"}}, `{"ok":true}`},
 	}
 	for _, c := range cases {
 		if got := c.s.JSONLine(); got != c.want {
@@ -202,6 +217,14 @@ func textCases() []textCase {
 		// out as text (style.Visible), and only the summary's own newlines are real.
 		{"newline in a value", Summary{Error: &clierr.Error{Code: clierr.API, Message: "first\nsecond", Fix: "f."},
 			Warnings: []string{"a\nb"}}, "first\\nsecond\nCode: API\nFix: f.\nWarning: a\\nb\n"},
+		// The service's request ID is one more line after Fix:, before the hints; an ID not in
+		// the accepted form is not shown at all.
+		{"request id", Summary{Error: &clierr.Error{Code: clierr.API, Message: "The API failed (HTTP 500): General Error.",
+			Fix: "Retry in a moment; the server failed.", HTTPStatus: 500, RequestID: "0123456789abcdef0123456789abcdef"}, Warnings: []string{"w"}},
+			"The API failed (HTTP 500): General Error.\nCode: API\nFix: Retry in a moment; the server failed.\n" +
+				"Request ID: 0123456789abcdef0123456789abcdef\nWarning: w\n"},
+		{"request id not shown", Summary{Error: &clierr.Error{Code: clierr.API, Message: "m.", Fix: "f.", RequestID: "id\x1b]0;x\x07"}},
+			"m.\nCode: API\nFix: f.\n"},
 	}
 }
 
@@ -280,6 +303,11 @@ func TestStyledText(t *testing.T) {
 	if got, want := fail.StyledText(tc), "\x1b[1;38;2;229;72;77mInput needed: name.\x1b[0m\n"+
 		"\x1b[1mCode:\x1b[0m USAGE\n\x1b[1mFix:\x1b[0m Pass --name <value>.\n"; got != want {
 		t.Errorf("failure: %q, want %q", got, want)
+	}
+	withID := Summary{Error: &clierr.Error{Code: clierr.API, Message: "m.", Fix: "f.", RequestID: "abc123"}}
+	if got, want := withID.StyledText(tc), "\x1b[1;38;2;229;72;77mm.\x1b[0m\n"+
+		"\x1b[1mCode:\x1b[0m API\n\x1b[1mFix:\x1b[0m f.\n\x1b[1mRequest ID:\x1b[0m abc123\n"; got != want {
+		t.Errorf("failure with a request ID: %q, want %q", got, want)
 	}
 	ok := Summary{OK: true, DryRun: true, Outcome: "Would delete a.", Warnings: []string{"w"}, Tips: []string{"t"},
 		NextActions: []output.NextAction{{Command: "cld errors", Kind: output.ActionRun}}}

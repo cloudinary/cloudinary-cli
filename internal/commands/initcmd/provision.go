@@ -205,7 +205,7 @@ func createError(rc *runctx.Context, err error, rec *recorder, body []byte) erro
 				n.Message += "."
 			}
 		}
-		n.Fix, n.HTTPStatus, n.APIMessage = fix, e.HTTPStatus, e.APIMessage
+		n.Fix, n.HTTPStatus, n.APIMessage, n.RequestID = fix, e.HTTPStatus, e.APIMessage, e.RequestID
 		if c == clierr.RateLimited {
 			n.RetryAfter = e.RetryAfter
 		}

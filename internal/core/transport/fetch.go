@@ -28,8 +28,9 @@ type Fetched struct {
 //
 // The client's DefaultTimeout limits the whole request, body included (0 means no limit). A
 // non-2xx answer is the error clierr.FromHTTP maps its status to, with the X-Cld-Error header as
-// the server's message (delivery answers carry their reason there, not in a JSON body); the
-// body is not read as data. A failure to send or to read the body is CANCELLED (the caller's
+// the server's message (delivery answers carry their reason there, not in a JSON body) and
+// X-Request-Id, when the answer has one in the accepted form, as its RequestID; the body is not
+// read as data. A failure to send or to read the body is CANCELLED (the caller's
 // context ended: the error wraps ctx.Err()), TIMEOUT or NETWORK, as for Do, the NETWORK message
 // naming rawURL's host. A failed write to w is IO. Nothing is retried; on any error part of the
 // body may already have been written to w.
@@ -80,7 +81,9 @@ func (c *Client) plain(ctx context.Context, method, rawURL string, w io.Writer) 
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return Fetched{}, clierr.FromHTTP(resp.StatusCode, strings.TrimSpace(resp.Header.Get("X-Cld-Error")), nil)
+		e := clierr.FromHTTP(resp.StatusCode, strings.TrimSpace(resp.Header.Get("X-Cld-Error")), nil)
+		e.RequestID = clierr.RequestIDFrom(resp.Header)
+		return Fetched{}, e
 	}
 	if w == nil {
 		return Fetched{Status: resp.StatusCode, Header: resp.Header}, nil

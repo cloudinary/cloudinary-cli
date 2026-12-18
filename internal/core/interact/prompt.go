@@ -453,3 +453,52 @@ func ChooseMany(rc *runctx.Context, question string, options []Option, flagName 
 	}
 	return out, nil
 }
+
+// Selection is a choice of one option: a single-select picker where one can be drawn, else
+// Choose's typed prompt.
+type Selection struct {
+	// Question is the picker's question; "\n" starts another line of it.
+	Question string
+	// Note, when set, is a dimmed line the picker draws under the question.
+	Note string
+	// Options are the rows, in order; the first is under the cursor at the start. Value is the
+	// answer word of the typed prompt and what Select returns; Label and Detail are drawn.
+	Options []Option
+	// Typed is the typed prompt's question, asked exactly as Choose asks it.
+	Typed string
+	// Flag is the flag (or flags) named in the typed prompt's fix.
+	Flag string
+	// TypedAnswers, when set, are the typed prompt's answers in its own order (the same values
+	// as Options); nil uses the options' order.
+	TypedAnswers []string
+}
+
+// Select asks for one of s.Options and returns its Value. Where the picker can be drawn
+// (usePicker) it is a single-select (Picker.Single): Enter chooses the row under the cursor;
+// Esc, q or end of input cancel, returning "" and a nil error, as ChooseMany's empty answer
+// does; Ctrl-C is an interrupt (the context's cancellation error); after a choice one plain
+// line says what was chosen. Otherwise, or when raw mode cannot be entered, it is
+// Choose(rc, s.Typed, the values, s.Flag), unchanged: there an empty answer is USAGE.
+func Select(rc *runctx.Context, s Selection) (string, error) {
+	values := s.TypedAnswers
+	if values == nil {
+		values = make([]string, len(s.Options))
+		for i, o := range s.Options {
+			values[i] = o.Value
+		}
+	}
+	if len(s.Options) > 0 && usePicker(rc) {
+		if err := rc.Context().Err(); err != nil {
+			return "", err
+		}
+		chosen, ok, err := pickMode(rc, s.Question, s.Note, s.Options, true)
+		if ok {
+			if err != nil || len(chosen) == 0 {
+				return "", err
+			}
+			return s.Options[chosen[0]].Value, nil
+		}
+		// Raw mode could not be entered: the typed prompt, with no word about it.
+	}
+	return Choose(rc, s.Typed, values, s.Flag)
+}

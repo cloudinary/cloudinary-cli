@@ -715,13 +715,18 @@ func (st *runState) follow(ctx context.Context, stdout *mask.Writer, sum *summar
 }
 
 // maskError returns a copy of e with f applied to its message, fix and server message, so the
-// summary is built from masked text; e itself is not changed. A nil e stays nil.
+// summary is built from masked text, and without its request ID when f would change it; e
+// itself is not changed. A nil e stays nil.
 func maskError(e *clierr.Error, f func(string) string) *clierr.Error {
 	if e == nil {
 		return nil
 	}
 	out := *e
 	out.Message, out.Fix, out.APIMessage = f(e.Message), f(e.Fix), f(e.APIMessage)
+	// A request ID that masking would change holds a secret: it is dropped, never shown masked.
+	if f(e.RequestID) != e.RequestID {
+		out.RequestID = ""
+	}
 	return &out
 }
 

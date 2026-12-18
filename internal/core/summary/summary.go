@@ -77,6 +77,7 @@ type jsonError struct {
 	HTTPStatus int         `json:"http_status,omitempty"`
 	APIMessage string      `json:"api_message,omitempty"`
 	RetryAfter *int        `json:"retry_after,omitempty"`
+	RequestID  string      `json:"request_id,omitempty"`
 }
 
 type jsonAction struct {
@@ -103,6 +104,7 @@ func (s Summary) JSONLine() string {
 			Message:    e.Message,
 			Fix:        e.Fix,
 			APIMessage: e.APIMessage,
+			RequestID:  clierr.RequestID(e.RequestID),
 		}
 		if e.HTTPStatus >= 100 && e.HTTPStatus <= 599 {
 			je.HTTPStatus = e.HTTPStatus
@@ -168,7 +170,8 @@ func terminalRune(r rune) bool {
 // there is nothing to say. On success: the outcome sentence, then the hints. A successful dry
 // run always has an outcome line, prefixed "Dry run: "; with no outcome it is
 // "Dry run: nothing was changed." On failure: the
-// message, then the Code: and Fix: lines, then the hints (a PARTIAL batch can carry them). A
+// message, then the Code: and Fix: lines, then a Request ID: line when the service named the
+// request (an ID not in the accepted form is never shown), then the hints (a PARTIAL batch can carry them). A
 // failure with Completed set starts with the outcome line a success would print.
 // The hints are one line per warning, tip and next action; see actionText.
 //
@@ -181,7 +184,7 @@ func (s Summary) Text() string { return s.StyledText(style.Plain) }
 
 // StyledText is Text styled for a stream with profile p. Styling only adds escape sequences:
 // with them removed (style.Strip) it is Text byte for byte, and with a profile that styles
-// nothing it is Text. The error message is bold in the error colour; the Code: and Fix: labels
+// nothing it is Text. The error message is bold in the error colour; the Code:, Fix: and Request ID: labels
 // and the Dry run: prefix are bold; warnings are in the warning colour, their label bold too;
 // tips and next actions are faint. The outcome sentence and the fix text are not styled.
 // Values are written through style.Visible before they are styled, so the only escape
@@ -197,6 +200,9 @@ func (s Summary) StyledText(p style.Profile) string {
 		b.WriteString(p.Paint(v(e.Message), style.Bold, p.Fg(style.Error)) + "\n")
 		b.WriteString(p.Bold("Code:") + " " + v(string(e.Code)) + "\n")
 		b.WriteString(p.Bold("Fix:") + " " + v(e.Fix) + "\n")
+		if id := clierr.RequestID(e.RequestID); id != "" {
+			b.WriteString(p.Bold("Request ID:") + " " + id + "\n")
+		}
 	} else {
 		b.WriteString(s.outcomeLine(p))
 	}

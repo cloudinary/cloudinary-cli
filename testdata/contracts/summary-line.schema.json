@@ -33,7 +33,12 @@
         "fix": { "type": "string", "minLength": 1 },
         "http_status": { "type": "integer", "minimum": 100, "maximum": 599 },
         "api_message": { "type": "string" },
-        "retry_after": { "type": "integer", "minimum": 0 }
+        "retry_after": { "type": "integer", "minimum": 0 },
+        "request_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "description": "The service's ID for the failed request (X-Request-Id, or the error body's request_id); the last attempt's when retried. Absent when the service gave none in this form."
+        }
       }
     },
     "items": {

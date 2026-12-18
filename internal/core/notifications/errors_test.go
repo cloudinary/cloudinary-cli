@@ -87,6 +87,47 @@ func TestRefusals(t *testing.T) {
 	}
 }
 
+// TestRefusalRequestID: a refusal keeps the service's request ID: the envelope's request_id,
+// which the recordings show equal to the X-Request-Id header; the header when the body names
+// none (a bare string, a page that is not JSON); neither when the value is not in the accepted
+// form. It ends in the same field as the API's header does.
+func TestRefusalRequestID(t *testing.T) {
+	t.Parallel()
+	const recorded = "122056e9e97e03ae033958da6f10b44a"
+	body := func(id string) string {
+		return `{"error":{"code":"NT_00301","message":"down","details":{},"request_id":"` + id + `"}}`
+	}
+	hdr := func(id string) map[string]string { return map[string]string{"X-Request-Id": id} }
+	cases := []struct {
+		name string
+		ans  answer
+		want string
+	}{
+		{"recorded 401", loadAnswer(t, "error-401-envelope.json"), recorded},
+		{"recorded 400 bare string, header only", loadAnswer(t, "error-400-string.json"), "c9e9f7cea25d8918dfdd253695d80ef8"},
+		{"body only", answer{status: 503, body: body("body-id")}, "body-id"},
+		{"body preferred to header", answer{status: 503, header: hdr("header-id"), body: body("body-id")}, "body-id"},
+		{"header when the body has none", answer{status: 500, header: hdr("header-id"), body: `<html>oops</html>`}, "header-id"},
+		{"bad body value, header used", answer{status: 503, header: hdr("header-id"), body: body(`bad\u001b[31m`)}, "header-id"},
+		{"bad values everywhere", answer{status: 503, header: hdr("a b"), body: body(strings.Repeat("x", 129))}, ""},
+		{"none", answer{status: 503, body: `{}`}, ""},
+	}
+	for _, tc := range cases {
+		s := &script{t: t, answers: []answer{tc.ans}}
+		c, _ := newTestClient(s)
+		opts := DefaultReceiveOptions()
+		opts.Once = true
+		_, err := c.Receive(context.Background(), Address{BatchID: "b"}, opts)
+		var e *clierr.Error
+		if !errors.As(err, &e) {
+			t.Fatalf("%s: error %v", tc.name, err)
+		}
+		if e.RequestID != tc.want {
+			t.Errorf("%s: RequestID %q, want %q", tc.name, e.RequestID, tc.want)
+		}
+	}
+}
+
 // TestRefusalRateLimitKeepsWait: a 429 keeps the stated wait, for a waiter to honour.
 func TestRefusalRateLimitKeepsWait(t *testing.T) {
 	t.Parallel()

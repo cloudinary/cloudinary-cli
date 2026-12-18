@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -89,7 +90,7 @@ func checkError(v any, add func(string, ...any)) {
 		add("error is not an object")
 		return
 	}
-	allowed(m, "error.", []string{"code", "exit_code", "message", "fix", "http_status", "api_message", "retry_after"}, add)
+	allowed(m, "error.", []string{"code", "exit_code", "message", "fix", "http_status", "api_message", "retry_after", "request_id"}, add)
 	if c, has := m["code"]; !has {
 		add("missing required key error.code")
 	} else if s, isStr := c.(string); !isStr || !slices.Contains(schemaCodes, s) {
@@ -101,7 +102,15 @@ func checkError(v any, add func(string, ...any)) {
 	checkInt(m, "error.", "http_status", false, 100, 599, add)
 	checkString(m, "error.", "api_message", false, 0, add)
 	checkInt(m, "error.", "retry_after", false, 0, math.MaxInt, add)
+	if v, has := m["request_id"]; has {
+		if s, isStr := v.(string); !isStr || !requestIDPattern.MatchString(s) {
+			add("error.request_id %v does not match %s", v, requestIDPattern)
+		}
+	}
 }
+
+// requestIDPattern is the schema's pattern for error.request_id.
+var requestIDPattern = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
 
 func checkAction(v any, prefix string, add func(string, ...any)) {
 	m, isObj := v.(map[string]any)
@@ -204,6 +213,10 @@ func TestSchemaCheckerRejectsBadObjects(t *testing.T) {
 		"missing fix":            `{"ok":false,"error":{"code":"USAGE","exit_code":2,"message":"m"}}`,
 		"http_status 42":         `{"ok":false,"error":{"code":"API","exit_code":6,"message":"m","fix":"f","http_status":42}}`,
 		"negative retry_after":   `{"ok":false,"error":{"code":"RATE_LIMITED","exit_code":8,"message":"m","fix":"f","retry_after":-1}}`,
+		"empty request_id":       `{"ok":false,"error":{"code":"API","exit_code":6,"message":"m","fix":"f","request_id":""}}`,
+		"request_id with space":  `{"ok":false,"error":{"code":"API","exit_code":6,"message":"m","fix":"f","request_id":"a b"}}`,
+		"request_id not string":  `{"ok":false,"error":{"code":"API","exit_code":6,"message":"m","fix":"f","request_id":1}}`,
+		"request_id too long":    `{"ok":false,"error":{"code":"API","exit_code":6,"message":"m","fix":"f","request_id":"` + strings.Repeat("a", 129) + `"}}`,
 		"dry_run false":          `{"ok":true,"dry_run":false}`,
 		"items missing failed":   `{"ok":true,"items":{"total":1,"succeeded":1}}`,
 		"items negative":         `{"ok":true,"items":{"total":-1,"succeeded":0,"failed":0}}`,
@@ -221,7 +234,7 @@ func TestSchemaCheckerRejectsBadObjects(t *testing.T) {
 }
 
 func TestSchemaCheckerAcceptsFullObject(t *testing.T) {
-	line := `{"ok":false,"completed":true,"dry_run":true,"outcome":"o","error":{"code":"RATE_LIMITED","exit_code":8,"message":"m","fix":"f","http_status":429,"api_message":"","retry_after":0},"items":{"total":0,"succeeded":0,"failed":0},"warnings":["w"],"tips":["t"],"next_actions":[{"command":"c","kind":"human","description":""}]}`
+	line := `{"ok":false,"completed":true,"dry_run":true,"outcome":"o","error":{"code":"RATE_LIMITED","exit_code":8,"message":"m","fix":"f","http_status":429,"api_message":"","retry_after":0,"request_id":"0123456789abcdef0123456789abcdef"},"items":{"total":0,"succeeded":0,"failed":0},"warnings":["w"],"tips":["t"],"next_actions":[{"command":"c","kind":"human","description":""}]}`
 	if errs := schemaErrors(decodeLine(t, line)); len(errs) != 0 {
 		t.Errorf("checker rejected a valid line: %v", errs)
 	}

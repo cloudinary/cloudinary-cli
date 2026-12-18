@@ -8,10 +8,13 @@ changes nothing. When none are, it creates a claimable cloud: a Cloudinary cloud
 once, delivers media only to the addresses it was created from, and is removed after about 24
 hours unless a person claims it with the claim link in the result. Off a terminal it creates
 one without asking; so it does at a terminal with --no-input (--non-interactive) or CI=true or
-CI=1, which mean nobody is there to answer. At a terminal that can prompt it asks first, and also
-offers to connect an account you have by pasting its CLOUDINARY_URL (not shown as you type).
---claimable creates without asking. Configurations saved with none the default are left alone
-unless --claimable is given; a partial or broken setup is reported, never replaced.
+CI=1, which mean nobody is there to answer. At a terminal that can prompt it asks first, with an
+arrow-key list (typed answers with CLD_PLAIN_PROMPTS=1), and also offers to connect an account
+you have: by signing in with a browser (as cld login), or with an API key by pasting its
+CLOUDINARY_URL (not shown as you type). What it connects becomes the default. --claimable
+creates without asking.
+Configurations saved with none the default are left alone unless --claimable is given; a partial
+or broken setup is reported, never replaced.
 
 The new cloud is saved as cld config -n saves one, and made the default: the secret and the
 claim link in the system keychain when one is usable, otherwise in the config file with a
@@ -46,7 +49,7 @@ Flags:
       --mark-claimed   Record that a person has claimed this claimable cloud (stored locally; creates nothing)
       --name name      Save the new configuration as name (default: the cloud name)
       --no-check       With credentials set up, do not check them with the service
-      --set-default    Make a connected account the default (a created cloud always is)
+      --set-default    Make a replacement for an expired claimable cloud the default (anything else cld init sets up always is)
       --store where    where the new secret goes: keychain or file (default: keychain when usable)
 
 Examples:

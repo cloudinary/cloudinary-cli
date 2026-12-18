@@ -25,7 +25,8 @@ const (
 )
 
 // Picker is a multi-select drawn on a terminal: a question, one row per option with a cursor
-// marker and a checkbox, and a key hint. It reads keys as raw bytes from In and draws on Out
+// marker and a checkbox, and a key hint. With Single it is a single-select: no checkboxes, the
+// row under the cursor is the choice. It reads keys as raw bytes from In and draws on Out
 // (stderr). Every field is injectable, so tests feed bytes and read frames deterministically.
 type Picker struct {
 	// In delivers the keys, a chunk per Read as a raw terminal delivers them.
@@ -39,6 +40,11 @@ type Picker struct {
 	// Done prefixes the line written after the picker is erased, with the values chosen
 	// ("Saving: "); "" writes the question instead.
 	Done string
+	// Single makes it a single-select: no checkboxes; Space and a do not tick; Enter chooses the
+	// row under the cursor; a digit 1 to 9 or a letter moves the cursor (see Pick).
+	Single bool
+	// Note, when set, is a dimmed line drawn under the question.
+	Note string
 	// EscWait returns a channel that fires when a lone Esc, or an unfinished sequence, has
 	// waited long enough for the rest of it; nil waits EscDelay. Tests inject it, so no test depends on timing.
 	EscWait func() <-chan time.Time
@@ -79,6 +85,10 @@ const (
 	keyEnter
 	keyCancel
 	keyInterrupt
+	// keyJump is the base of the keys a single-select moves to by their character: keyJump+c
+	// for a printable ASCII character c that is no other key (a and A are keyAll, read there as
+	// a jump too). A multi-select ignores them.
+	keyJump key = 1000
 )
 
 // parseKeys turns raw input into keys, and returns what is left over at its end: an escape
@@ -141,6 +151,10 @@ func parseKeys(b []byte) (keys []key, rest []byte) {
 			out = append(out, keyCancel)
 		case 0x03:
 			out = append(out, keyInterrupt)
+		default:
+			if c > 0x20 && c < 0x7f {
+				out = append(out, keyJump+key(c))
+			}
 		}
 	}
 	return out, nil
@@ -178,7 +192,10 @@ type pickState struct {
 // Pick draws options and lets the person choose with the keys: Up/Down or k/j move (wrapping),
 // Home/End or g/G jump, Space ticks the row, a ticks all (or clears all when all are ticked),
 // Enter confirms the ticked rows (the row under the cursor when none is), Esc or q cancels,
-// Ctrl-C interrupts. It returns the indexes chosen, in order, and how it ended. A read error
+// Ctrl-C interrupts. A single-select (Single) has no ticks: Enter chooses the cursor row, and a
+// digit 1 to 9 moves the cursor to that row, a letter to the next row whose label starts with it
+// (any case; the keys above take precedence), without choosing: only Enter chooses, so a
+// stray key cannot pick a row. It returns the indexes chosen, in order, and how it ended. A read error
 // ends it with that error. A cancelled ctx ends it with ctx's error. The caller restores the
 // terminal's mode; Pick restores the cursor and erases what it drew on every way out.
 func (p *Picker) Pick(ctx context.Context, question string, options []Option) (chosen []int, how PickResult, err error) {
@@ -197,35 +214,36 @@ func (p *Picker) Pick(ctx context.Context, question string, options []Option) (c
 	}()
 	p.write(hideCursor)
 	lines = p.draw(question, options, st, 0)
-	keys := make(chan []byte)
-	errs := make(chan error, 1)
-	// The reader stops at the end of input or a read error. A terminal read cannot be
-	// interrupted portably: os.Stdin has no read deadline on every system, and a deadline set on
-	// it would stay for every later read of stdin. So after the pick ends the reader may stay
-	// blocked until the process exits or a key arrives; it then hands that key to nobody (the
-	// pick's own context is done) and stops. Nothing in cld reads stdin after a pick.
-	readCtx, stopReading := context.WithCancel(ctx)
-	defer stopReading()
+	// The reader reads only when the pick asks for a key (want), one read per ask, so a pick that
+	// ends on Enter leaves no read behind: the next prompt (another pick, a typed or hidden
+	// answer) gets every byte typed after it. A read cannot be interrupted portably, so a pick that
+	// ends while a read is outstanding (a lone Esc's wait, a cancelled context) may leave that one
+	// read blocked until a key arrives or the process exits; the key it then reads is handed to
+	// nobody. Nothing in cld reads stdin after a pick ends that way.
+	type readResult struct {
+		chunk []byte
+		err   error
+	}
+	want := make(chan struct{}, 1)
+	got := make(chan readResult, 1)
+	defer close(want)
 	go func() {
 		buf := make([]byte, 64)
-		for {
+		for range want {
 			n, err := p.In.Read(buf)
-			if n > 0 {
-				chunk := append([]byte(nil), buf[:n]...)
-				select {
-				case keys <- chunk:
-				case <-readCtx.Done():
-					return
-				}
-			}
-			if err != nil {
-				errs <- err
-				return
-			}
+			got <- readResult{chunk: append([]byte(nil), buf[:n]...), err: err}
 		}
 	}()
+	asked := false
+	var readErr error  // a read's error, acted on after its bytes
 	var pending []byte // an escape sequence, or a lone ESC, whose rest may come in the next read
 	for {
+		if readErr != nil {
+			if errors.Is(readErr, io.EOF) {
+				return nil, Cancelled, nil
+			}
+			return nil, Cancelled, readError(readErr)
+		}
 		var chunk []byte
 		var escWait <-chan time.Time
 		if len(pending) > 0 {
@@ -233,21 +251,22 @@ func (p *Picker) Pick(ctx context.Context, question string, options []Option) (c
 			// bytes (the rest of the sequence) come soon.
 			escWait = p.escTimer()
 		}
+		if !asked {
+			want <- struct{}{}
+			asked = true
+		}
 		select {
 		case <-ctx.Done():
 			return nil, Interrupted, ctx.Err()
-		case err := <-errs:
-			if errors.Is(err, io.EOF) {
-				return nil, Cancelled, nil
-			}
-			return nil, Cancelled, readError(err)
 		case <-escWait:
 			if len(pending) == 1 {
 				return nil, Cancelled, nil
 			}
 			pending = nil // never finished: drop it, and read the next keys as keys
 			continue
-		case chunk = <-keys:
+		case r := <-got:
+			asked = false
+			chunk, readErr = r.chunk, r.err
 		}
 		parsed, rest := parseKeys(append(pending, chunk...))
 		pending = append([]byte(nil), rest...)
@@ -263,8 +282,14 @@ func (p *Picker) Pick(ctx context.Context, question string, options []Option) (c
 			case keyEnd:
 				st.cursor = n - 1
 			case keyToggle:
-				st.ticked[st.cursor] = !st.ticked[st.cursor]
+				if !p.Single {
+					st.ticked[st.cursor] = !st.ticked[st.cursor]
+				}
 			case keyAll:
+				if p.Single {
+					st.cursor = jump(options, st.cursor, 'a')
+					continue
+				}
 				all := true
 				for _, t := range st.ticked {
 					all = all && t
@@ -287,21 +312,50 @@ func (p *Picker) Pick(ctx context.Context, question string, options []Option) (c
 				return nil, Cancelled, nil
 			case keyInterrupt:
 				return nil, Interrupted, context.Canceled
+			default:
+				if p.Single && k > keyJump {
+					st.cursor = jump(options, st.cursor, byte(k-keyJump))
+				}
 			}
 		}
 		lines = p.draw(question, options, st, lines)
 	}
 }
 
-// doneLine is the line left after the picker: Done (or the question) and the values chosen.
+// jump is where a single-select's cursor moves for the character c: a digit 1 to 9 is that
+// row; a letter is the next row after cur, wrapping, whose label starts with it in any case;
+// anything else, or no such row, leaves it at cur.
+func jump(options []Option, cur int, c byte) int {
+	if c >= '1' && c <= '9' {
+		if i := int(c - '1'); i < len(options) {
+			return i
+		}
+		return cur
+	}
+	lc := strings.ToLower(string(c))
+	for d := 1; d <= len(options); d++ {
+		i := (cur + d) % len(options)
+		if strings.HasPrefix(strings.ToLower(options[i].Label), lc) {
+			return i
+		}
+	}
+	return cur
+}
+
+// doneLine is the line left after the picker: Done (or the question, on one line) and the
+// values chosen; a single-select names the row's label.
 func (p *Picker) doneLine(question string, options []Option, chosen []int) string {
 	vals := make([]string, 0, len(chosen))
 	for _, i := range chosen {
-		vals = append(vals, options[i].Value)
+		if p.Single {
+			vals = append(vals, options[i].Label)
+		} else {
+			vals = append(vals, options[i].Value)
+		}
 	}
 	head := p.Done
 	if head == "" {
-		head = question + " "
+		head = strings.ReplaceAll(question, "\n", " ") + " "
 	}
 	return head + strings.Join(vals, ", ")
 }
@@ -336,7 +390,11 @@ func (p *Picker) draw(question string, options []Option, st *pickState, prev int
 			width, height = w, h
 		}
 	}
-	avail := max(height-2, 3) // rows for options, between the question and the hint
+	qlines := len(strings.Split(question, "\n")) // the question may have several lines; each is cut
+	if p.Note != "" {
+		qlines++
+	}
+	avail := max(height-1-qlines, 3) // rows for options, between the question and the hint
 	n := len(options)
 	window, markers := n, false
 	if n > avail {
@@ -366,7 +424,12 @@ func (p *Picker) draw(question string, options []Option, st *pickState, prev int
 		return style.Head(s, width-1-style.Width(mark)) + mark
 	}
 	var out []string
-	out = append(out, p.Profile.Bold(cut(style.Visible(question))))
+	for _, q := range strings.Split(question, "\n") {
+		out = append(out, p.Profile.Bold(cut(style.Visible(q))))
+	}
+	if p.Note != "" {
+		out = append(out, p.Profile.Faint(cut(style.Visible(p.Note))))
+	}
 	if markers {
 		above := ""
 		if st.top > 0 {
@@ -383,8 +446,15 @@ func (p *Picker) draw(question string, options []Option, st *pickState, prev int
 		if st.ticked[i] {
 			box = "[x] "
 		}
+		if p.Single {
+			box = ""
+		}
 		label := style.Visible(o.Label)
 		row := cursor + box + label
+		if p.Single {
+			out = append(out, p.singleRow(row, label, o.Detail, labelWidth, i == st.cursor, cut))
+			continue
+		}
 		if o.Detail != "" {
 			row += strings.Repeat(" ", labelWidth-style.Width(label)+2) + style.Visible(o.Detail)
 		}
@@ -405,9 +475,37 @@ func (p *Picker) draw(question string, options []Option, st *pickState, prev int
 	if p.Profile.Unicode {
 		hint = "↑/↓ move · space select · a all · enter confirm · esc cancel"
 	}
+	if p.Single {
+		hint = "up/down move, enter select, esc cancel"
+		if p.Profile.Unicode {
+			hint = "↑/↓ move · enter select · esc cancel"
+		}
+	}
 	out = append(out, p.Profile.Faint(cut(hint)))
 	p.write(p.erase(prev) + strings.Join(out, "\r\n"))
 	return len(out)
+}
+
+// singleRow is a single-select's row: head (cursor marker and label), then the detail padded to
+// a column, cut to the width; the cursor row's head is bold and every detail is dimmed.
+func (p *Picker) singleRow(head, label, detail string, labelWidth int, atCursor bool, cut func(string) string) string {
+	row := head
+	if detail != "" {
+		head += strings.Repeat(" ", labelWidth-style.Width(label)+2)
+		row = head + style.Visible(detail)
+	}
+	row = cut(row)
+	styled, tail := row, ""
+	if detail != "" && strings.HasPrefix(row, head) && len(row) > len(head) {
+		styled, tail = row[:len(head)], row[len(head):]
+	}
+	if atCursor {
+		styled = p.Profile.Bold(styled)
+	}
+	if tail != "" {
+		styled += p.Profile.Faint(tail)
+	}
+	return styled
 }
 
 // usePicker reports whether ChooseMany may draw the picker in rc: stdin and stderr are
@@ -431,6 +529,11 @@ func usePicker(rc *runctx.Context) bool {
 // pick runs the picker on rc's terminal: raw mode on, and always off again (also on a panic);
 // a failure to enter raw mode reports false, and the caller asks with the typed prompt.
 func pick(rc *runctx.Context, question string, options []Option) (chosen []int, ok bool, err error) {
+	return pickMode(rc, question, "", options, false)
+}
+
+// pickMode is pick as a multi-select, or (single) a single-select with note under the question.
+func pickMode(rc *runctx.Context, question, note string, options []Option, single bool) (chosen []int, ok bool, err error) {
 	restore, rerr := rc.RawInput()
 	if rerr != nil || restore == nil {
 		return nil, false, nil
@@ -445,7 +548,9 @@ func pick(rc *runctx.Context, question string, options []Option) (chosen []int, 
 		},
 		Profile: style.Detect(style.Facts{Terminal: rc.StderrIsTerminal, Getenv: rc.Getenv, GOOS: rc.GOOSName(),
 			EnableVT: rc.EnableStderrVirtualTerminal}),
-		Done: pickDone,
+		Done:   pickDone,
+		Single: single,
+		Note:   note,
 	}
 	chosen, how, err := p.Pick(rc.Context(), question, options)
 	switch how {

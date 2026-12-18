@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.0.0-beta.3 (2026-12-18)
+
+### Changes
+
+- The install script tries a download again when it fails on the network (a host that does not
+  resolve or answer, a connection that breaks off) or on a server error (HTTP 5xx or 429): up to
+  three attempts, two seconds apart, saying so as it goes. `CLD_INSTALL_RETRIES` and
+  `CLD_INSTALL_RETRY_DELAY` change that. Other answers, such as HTTP 404, still fail at once.
+  When the attempts run out, the error names the host that could not be reached and gives the pip
+  and npm commands as other ways to install.
+- When a call to Cloudinary fails and the answer names the request, the error now shows its ID,
+  for reporting the problem to Cloudinary support: a `Request ID:` line after `Fix:`, and
+  `request_id` in the error of the `--json` summary line. It comes from the `X-Request-Id`
+  response header (or the error body's `request_id` where a service puts it there). Only IDs of
+  1 to 128 letters, digits and `.`, `_`, `:` or `-` are shown. Stdout does not change.
+- At a terminal with nothing configured, `cld init` now offers to sign in with a browser, as
+  `cld login` does, and asks with an arrow-key list: sign in with a browser (first), create a
+  temporary cloud, use an API key (paste a `CLOUDINARY_URL`), or do nothing. Where the list
+  cannot be drawn (`CLD_PLAIN_PROMPTS`, `TERM=dumb`) it asks in words as before, with the new
+  answers `account` (sign in) and `paste`. What `cld init` connects, by sign-in or
+  by pasting, is always made the default. A sign-in that fails saves nothing, and its fix names
+  the other two ways. With `--env-file`, sign-in is not offered: it gives no API secret to write.
+  Off a terminal, with `--no-input` or with `CI=true`, `cld init` is unchanged.
+
 ## 2.0.0-beta.2 (2026-12-17)
 
 ### Changes

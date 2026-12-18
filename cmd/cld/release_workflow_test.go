@@ -116,7 +116,7 @@ var wantReleaseJobs = map[string][]string{
 		"permissions.contents=read", "runs-on=ubuntu-24.04", "timeout-minutes=20"},
 	"npm": {"env.TAG=${{ github.ref_name }}", "environment.name=npm",
 		tagPush + " && vars.CLD_PUBLISH_NPM == 'true'", "name=Publish to npm", "needs[0]=draft", "needs[1]=packages",
-		"permissions.contents=read", "permissions.id-token=write", "runs-on=ubuntu-24.04", "timeout-minutes=20"},
+		"permissions.contents=read", "permissions.id-token=write", "runs-on=ubuntu-24.04", "timeout-minutes=45"},
 	"homebrew": {"env.TAG=${{ github.ref_name }}", "environment.name=homebrew",
 		tagPush + " && !contains(github.ref_name, '-') && vars.CLD_PUBLISH_HOMEBREW == 'true' && needs.packages.outputs.notarised == 'true'", "name=Publish the Homebrew cask",
 		"needs[0]=draft", "needs[1]=packages", "permissions.contents=read", "runs-on=ubuntu-24.04", "timeout-minutes=15"},
@@ -133,7 +133,10 @@ const (
 	fetchTag     = "Fetch the annotated tag"
 	checkTag     = "Check the tag before make reads it"
 
+	npmScript   = "The registry script is the one this workflow names"
+	npmChoose   = "Choose the dist-tag"
 	npmPublish  = "Publish, platform packages first, skipping versions already published"
+	npmWait     = "Wait until the registry shows this version"
 	npmLatest   = "Move latest to this pre-release while there is no final release"
 	npmDistTags = "Check the dist-tags"
 )
@@ -154,7 +157,7 @@ var wantReleaseSteps = map[string][]string{
 	"pypi": {published, "uses:actions/download-artifact", "uses:actions/download-artifact", releaseFiles,
 		"Skip the wheels PyPI has, refuse different ones", "uses:pypa/gh-action-pypi-publish if: steps.pypi.outputs.upload == 'true'"},
 	"npm": {published, "uses:actions/setup-node", "uses:actions/download-artifact", "uses:actions/download-artifact", releaseFiles,
-		npmPublish, npmLatest, npmDistTags},
+		npmScript, npmChoose, npmPublish, npmWait, npmLatest, npmDistTags},
 	"homebrew": {published, "uses:actions/checkout", "The tap", "uses:actions/download-artifact", releaseFiles, "The tag is the newest stable release",
 		"uses:actions/create-github-app-token", "Push Casks/cld.rb to the tap"},
 	"dry-run": {checkTag, "uses:actions/checkout", "uses:actions/setup-go", "uses:actions/setup-node",
@@ -1090,7 +1093,8 @@ func checkNpmAuth(t *testing.T, name string, r stepRun) {
 
 // TestReleaseNPMScript: npm versions already published are skipped only when their integrity
 // is this run's tarball's; platform packages are published before the main package, with
-// setup-node's configuration file and the token.
+// setup-node's configuration file and the token, under the dist-tag the step before chose, which
+// must be one the tag can have; a refused publish says a re-run later is safe.
 func TestReleaseNPMScript(t *testing.T) {
 	for _, tool := range []string{"python3", "openssl", "tar"} {
 		if _, err := exec.LookPath(tool); err != nil {
@@ -1109,18 +1113,47 @@ func TestReleaseNPMScript(t *testing.T) {
 	npm := "#!/bin/sh\ncase \"$1\" in\nview)\n" +
 		"  [ -n \"$PUBLISHED\" ] || exit 1\n  case \"$3\" in\n  version) echo \"${2##*@}\" ;;\n" +
 		"  dist.integrity) grep \"^$2 \" \"$INTEGRITY\" | cut -d' ' -f2 ;;\n  esac ;;\n" +
-		"publish) shift; [ \"$NODE_AUTH_TOKEN\" = tok-secret ] && t=token || t=no-token\n  echo \"$* $NPM_CONFIG_USERCONFIG $t\" >>\"$PUBLISH_LOG\" ;;\n*) exit 9 ;;\nesac\n"
+		"publish) shift; [ -z \"$PUBLISH_FAIL\" ] || { echo 'npm error code E403' >&2; exit 1; }\n  [ \"$NODE_AUTH_TOKEN\" = tok-secret ] && t=token || t=no-token\n  echo \"$* $NPM_CONFIG_USERCONFIG $t\" >>\"$PUBLISH_LOG\" ;;\n*) exit 9 ;;\nesac\n"
+	publishes := func(tag string) string {
+		return "packages/npm-pack/z-plat.tgz --provenance --access public --tag " + tag + " $DIR/setup-node.npmrc token\n" +
+			"packages/npm-pack/a-main.tgz --provenance --access public --tag " + tag + " $DIR/setup-node.npmrc token"
+	}
+	same := map[string]string{"@acme/cli@1.0.0": integrity(main), "@acme/cli-linux-x64@1.0.0": integrity(plat)}
 	for _, c := range []struct {
 		name, published string
 		have            map[string]string
 		code            int
 		publishes       string
+		tag, distTag    string
+		fail            bool
+		says            string
 	}{
-		{"nothing published", "", nil, 0, "packages/npm-pack/z-plat.tgz --provenance --access public --tag latest $DIR/setup-node.npmrc token\n" +
-			"packages/npm-pack/a-main.tgz --provenance --access public --tag latest $DIR/setup-node.npmrc token"},
-		{"the same versions", "1", map[string]string{"@acme/cli@1.0.0": integrity(main), "@acme/cli-linux-x64@1.0.0": integrity(plat)}, 0, ""},
-		{"a different platform package", "1", map[string]string{"@acme/cli@1.0.0": integrity(main), "@acme/cli-linux-x64@1.0.0": integrity(main)}, 1, ""},
+		{name: "nothing published", publishes: publishes("latest")},
+		{name: "the same versions", published: "1", have: same},
+		{name: "a different platform package", published: "1", have: map[string]string{"@acme/cli@1.0.0": integrity(main), "@acme/cli-linux-x64@1.0.0": integrity(main)},
+			code: 1, says: "published with different contents"},
+		{name: "an older line's final release", distTag: "latest-1.0", publishes: publishes("latest-1.0")},
+		{name: "a pre-release", tag: "v1.0.0-beta.1", distTag: "next", publishes: publishes("next")},
+		{name: "a final release under next", distTag: "next", code: 1, says: "not one it can have: next"},
+		{name: "a pre-release under latest", tag: "v1.0.0-beta.1", distTag: "latest", code: 1, says: "not one it can have: latest"},
+		{name: "no dist-tag chosen", distTag: "-", code: 1, says: "not one it can have"},
+		{name: "a dist-tag that is not a line", distTag: "latest-1", code: 1, says: "not one it can have: latest-1"},
+		// A re-run while the registry does not show the first run's publish yet: npm refuses it.
+		{name: "npm refuses the publish", fail: true, code: 1, says: "re-run this job later"},
 	} {
+		if c.tag == "" {
+			c.tag = "v1.0.0"
+		}
+		switch c.distTag {
+		case "":
+			c.distTag = "latest"
+		case "-":
+			c.distTag = ""
+		}
+		fail := ""
+		if c.fail {
+			fail = "1"
+		}
 		dir := t.TempDir()
 		pack := filepath.Join(dir, "packages", "npm-pack")
 		if err := os.MkdirAll(pack, 0o755); err != nil {
@@ -1137,23 +1170,84 @@ func TestReleaseNPMScript(t *testing.T) {
 		}
 		writeFiles(t, dir, map[string]string{"integrity": strings.Join(lines, "\n") + "\n", "publish.log": ""})
 		env := setupNodeEnv(dir)
-		maps.Copy(env, map[string]string{"TAG": "v1.0.0", "PUBLISHED": c.published, "INTEGRITY": filepath.Join(dir, "integrity"), "PUBLISH_LOG": filepath.Join(dir, "publish.log"),
-			npmTokenEnv: "tok-secret"})
+		maps.Copy(env, map[string]string{"TAG": c.tag, "DIST_TAG": c.distTag, "PUBLISH_FAIL": fail, "PUBLISHED": c.published, "INTEGRITY": filepath.Join(dir, "integrity"),
+			"PUBLISH_LOG": filepath.Join(dir, "publish.log"), npmTokenEnv: "tok-secret"})
 		r := runStep(t, wf, "npm", npmPublish, dir, env, map[string]string{"npm": npm})
 		log, _ := os.ReadFile(filepath.Join(dir, "publish.log"))
 		// The main package is published last, whatever its file name.
 		got := strings.ReplaceAll(strings.TrimSpace(string(log)), dir, "$DIR")
 		checkNpmAuth(t, c.name, r)
-		if r.code != c.code || got != c.publishes {
-			t.Errorf("%s: exit %d published %q, want %d %q:\n%s%s", c.name, r.code, got, c.code, c.publishes, r.stdout, r.stderr)
+		if r.code != c.code || got != c.publishes || !strings.Contains(r.stderr, c.says) {
+			t.Errorf("%s: exit %d published %q, want %d %q saying %q:\n%s%s", c.name, r.code, got, c.code, c.publishes, c.says, r.stdout, r.stderr)
 		}
 	}
 }
 
-// npmRegistryStub is an npm that answers npm view from a JSON file of packages ({name:
-// {"dist-tags": {...}, "versions": [...]}}) and records npm dist-tag add in it and in NPM_LOG.
-// It refuses npm dist-tag add without setup-node's configuration file or without the token, and
-// anything else.
+// npmPkg is one name in npmRegistryStub's state: its dist-tags and versions, and the answers
+// npm view gives first, one per call, while the registry stages a publish: "404", "stage" (the
+// placeholder alone), "fail" (a server error) or "before" (Before: the state before the
+// registry applied the changes).
+type npmPkg struct {
+	Tags     map[string]string `json:"dist-tags"`
+	Versions []string          `json:"versions"`
+	Staged   []string          `json:"staged,omitempty"`
+	Before   *npmPkg           `json:"before,omitempty"`
+}
+
+// npmBoth gives the two test packages the same dist-tags and versions.
+func npmBoth(tags map[string]string, versions ...string) map[string]npmPkg {
+	m := map[string]npmPkg{}
+	for _, n := range []string{"@acme/cli", "@acme/cli-linux-x64"} {
+		m[n] = npmPkg{Tags: maps.Clone(tags), Versions: versions}
+	}
+	return m
+}
+
+// npmTags is a dist-tags object from name, version pairs.
+func npmTags(kv ...string) map[string]string {
+	m := map[string]string{}
+	for i := 0; i < len(kv); i += 2 {
+		m[kv[i]] = kv[i+1]
+	}
+	return m
+}
+
+// npmJobDir writes, in a new directory, what the npm job's steps find in theirs: the two test
+// packages at version v under packages/npm-pack, packages/registry.py (the repository's
+// packaging/npm/registry.py, as the packages job copies it) and the stub registry's state.
+func npmJobDir(t *testing.T, v string, state map[string]npmPkg) string {
+	t.Helper()
+	dir := t.TempDir()
+	script, err := os.ReadFile(filepath.Join("..", "..", "packaging", "npm", "registry.py"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := json.Marshal(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string][]byte{
+		"packages/npm-pack/cloudinary-cli-" + v + ".tgz":           npmTgz(t, `{"name": "@acme/cli", "version": "`+v+`", "optionalDependencies": {"@acme/cli-linux-x64": "`+v+`"}}`),
+		"packages/npm-pack/cloudinary-cli-linux-x64-" + v + ".tgz": npmTgz(t, `{"name": "@acme/cli-linux-x64", "version": "`+v+`"}`),
+		"packages/registry.py":                                     script,
+		"state.json":                                               st,
+	}
+	for n, b := range files {
+		p := filepath.Join(dir, filepath.FromSlash(n))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// npmRegistryStub is an npm that answers npm view from a JSON file of packages (name to npmPkg)
+// and records npm dist-tag add in it and in NPM_LOG, and each npm view in VIEW_LOG when set. It
+// refuses npm dist-tag add without setup-node's configuration file or without the token, and
+// anything else. A name it does not have is a 404, as npm says it with --json.
 const npmRegistryStub = `#!/usr/bin/env python3
 import json, os, sys
 a = sys.argv[1:]
@@ -1161,17 +1255,33 @@ path = os.environ["NPM_STATE"]
 with open(path) as f:
     state = json.load(f)
 if a[:1] == ["view"]:
+    if os.environ.get("VIEW_LOG"):
+        with open(os.environ["VIEW_LOG"], "a") as f:
+            f.write(" ".join(a) + "\n")
     if os.environ.get("VIEW_FAIL"):
         sys.exit("npm error code E500")
     if os.environ.get("VIEW_EMPTY"):
         sys.exit(0)
-    if a[1] not in state:
-        sys.exit("npm error code E404")
     fields = [x for x in a[2:] if not x.startswith("--")]
     if "--json" not in a or "--prefer-online" not in a:
         sys.exit("npm view without --json --prefer-online")
-    p = state[a[1]]
-    if fields == ["dist-tags"]:
+    p = state.get(a[1])
+    if p is not None and p.get("staged"):
+        answer = p["staged"].pop(0)
+        with open(path, "w") as f:
+            json.dump(state, f)
+        if answer == "fail":
+            sys.exit("npm error code E500")
+        if answer == "before":
+            p = p["before"]
+        else:
+            p = None if answer == "404" else {"dist-tags": {"latest": "0.0.0-stage"}, "versions": ["0.0.0-stage"]}
+    if p is None:
+        print(json.dumps({"error": {"code": "E404", "summary": "Not Found"}}))
+        sys.exit("npm error code E404")
+    if fields == ["versions"]:
+        print(json.dumps(p["versions"]))
+    elif fields == ["dist-tags"]:
         print(json.dumps(p["dist-tags"]))
     elif fields == ["dist-tags", "versions"]:
         print(json.dumps({"dist-tags": p["dist-tags"], "versions": p["versions"]}))
@@ -1192,9 +1302,10 @@ else:
     sys.exit("unexpected npm %r" % a)
 `
 
-// TestReleaseNPMDistTagScripts: for a pre-release, latest moves to it only while it is absent or
-// an older pre-release (never off a final release, never back); a final release moves nothing;
-// any registry error fails; then the check of every name's dist-tags.
+// TestReleaseNPMDistTagScripts: for a pre-release, latest moves to it only while it is absent,
+// not a release version (the registry's placeholder) or an older pre-release (never off a final
+// release, never back); a final release moves nothing; any registry error fails; then the check
+// of every name's dist-tags, latest the highest final release once there is one.
 func TestReleaseNPMDistTagScripts(t *testing.T) {
 	for _, tool := range []string{"python3", "tar"} {
 		if _, err := exec.LookPath(tool); err != nil {
@@ -1202,25 +1313,7 @@ func TestReleaseNPMDistTagScripts(t *testing.T) {
 		}
 	}
 	wf := releaseTree(t)
-	type pkg struct {
-		Tags     map[string]string `json:"dist-tags"`
-		Versions []string          `json:"versions"`
-	}
-	// both gives the two packages the same dist-tags and versions.
-	both := func(tags map[string]string, versions ...string) map[string]pkg {
-		m := map[string]pkg{}
-		for _, n := range []string{"@acme/cli", "@acme/cli-linux-x64"} {
-			m[n] = pkg{maps.Clone(tags), versions}
-		}
-		return m
-	}
-	tags := func(kv ...string) map[string]string {
-		m := map[string]string{}
-		for i := 0; i < len(kv); i += 2 {
-			m[kv[i]] = kv[i+1]
-		}
-		return m
-	}
+	both, tags := npmBoth, npmTags
 	adds := func(v string) string {
 		return "dist-tag add @acme/cli-linux-x64@" + v + " latest\ndist-tag add @acme/cli@" + v + " latest\n"
 	}
@@ -1228,7 +1321,7 @@ func TestReleaseNPMDistTagScripts(t *testing.T) {
 	for _, c := range []struct {
 		name      string
 		tag       string
-		state     map[string]pkg
+		state     map[string]npmPkg
 		env       map[string]string
 		moveCode  int
 		adds      string
@@ -1247,40 +1340,33 @@ func TestReleaseNPMDistTagScripts(t *testing.T) {
 		{name: "the same pre-release again", tag: "v" + b2, state: both(tags("latest", b2, "next", b2), b1, b2), says: "latest is already " + b2},
 		{name: "a final release", tag: "v2.0.0", state: both(tags("latest", "2.0.0", "next", rc1), b1, rc1, "2.0.0"), says: "no dist-tag to move"},
 		{name: "a final release, latest not moved by its publish", tag: "v2.0.0", state: both(tags("latest", rc1, "next", rc1), b1, rc1, "2.0.0"),
-			checkCode: 1, says: "not a final release, and there is one"},
+			checkCode: 1, says: "latest is " + rc1 + ", not the highest final release 2.0.0"},
+		{name: "a final release of an older line", tag: "v2.0.1", state: both(tags("latest", "2.1.0", "latest-2.0", "2.0.1"), "2.0.0", "2.1.0", "2.0.1"),
+			says: "no dist-tag to move"},
+		{name: "a final release of an older line moved latest back", tag: "v2.0.1", state: both(tags("latest", "2.0.1"), "2.0.0", "2.1.0", "2.0.1"),
+			checkCode: 1, says: "latest is 2.0.1, not the highest final release 2.1.0"},
+		{name: "a final release higher than every other", tag: "v2.1.0", state: both(tags("latest", "2.1.0", "latest-2.0", "2.0.1"), "2.0.0", "2.0.1", "2.1.0"),
+			says: "no dist-tag to move"},
+		{name: "a pre-release after a final release", tag: "v2.2.0-beta.1", state: both(tags("latest", "2.1.0", "next", "2.2.0-beta.1"), "2.0.0", "2.1.0", "2.2.0-beta.1"),
+			says: "latest is the final release 2.1.0"},
 		{name: "the registry fails", tag: "v" + b2, state: both(tags("latest", b1, "next", b2), b1, b2), env: map[string]string{"VIEW_FAIL": "1"},
 			moveCode: 1, checkCode: 1, says: "E500"},
 		{name: "an empty answer", tag: "v" + b2, state: both(tags("latest", b1, "next", b2), b1, b2), env: map[string]string{"VIEW_EMPTY": "1"},
 			moveCode: 1, checkCode: 1},
-		{name: "the package is absent", tag: "v" + b2, state: map[string]pkg{}, moveCode: 1, checkCode: 1, says: "E404"},
-		{name: "latest is not a release version", tag: "v" + b2, state: both(tags("latest", "2.0.0-preview.1", "next", b2), b1, b2),
-			moveCode: 1, checkCode: 1, says: "not a release version"},
+		{name: "the package is absent", tag: "v" + b2, state: map[string]npmPkg{}, moveCode: 1, checkCode: 1, says: "E404"},
+		// The registry's placeholder for a staged publish, or any other version that is not a
+		// release's, is as if there were no latest.
+		{name: "latest is the registry's placeholder", tag: "v" + b1, state: both(tags("latest", "0.0.0-stage", "next", b1), "0.0.0-stage", b1), adds: adds(b1),
+			says: "latest is 0.0.0-stage, not a release version; latest becomes " + b1},
+		{name: "latest is not a release version", tag: "v" + b2, state: both(tags("latest", "2.0.0-preview.1", "next", b2), b1, b2), adds: adds(b2),
+			says: "latest is 2.0.0-preview.1, not a release version"},
 		{name: "npm dist-tag add fails", tag: "v" + b2, state: both(tags("latest", b1, "next", b2), b1, b2), env: map[string]string{"ADD_FAIL": "1"},
 			moveCode: 1, checkCode: 1, says: "E403"},
 		{name: "next is not this pre-release", tag: "v" + b2, state: both(tags("latest", b2, "next", b1), b1, b2), checkCode: 1, says: "next is " + b1},
 		{name: "this version is not published", tag: "v" + b2, state: both(tags("latest", b1, "next", b1), b1), adds: adds(b2), checkCode: 1,
 			says: b2 + " is not published"},
 	} {
-		dir := t.TempDir()
-		v := strings.TrimPrefix(c.tag, "v")
-		files := map[string][]byte{
-			"packages/npm-pack/cloudinary-cli-" + v + ".tgz":           npmTgz(t, `{"name": "@acme/cli", "version": "`+v+`", "optionalDependencies": {"@acme/cli-linux-x64": "`+v+`"}}`),
-			"packages/npm-pack/cloudinary-cli-linux-x64-" + v + ".tgz": npmTgz(t, `{"name": "@acme/cli-linux-x64", "version": "`+v+`"}`),
-		}
-		state, err := json.Marshal(c.state)
-		if err != nil {
-			t.Fatal(err)
-		}
-		files["state.json"] = state
-		for n, b := range files {
-			p := filepath.Join(dir, filepath.FromSlash(n))
-			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(p, b, 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}
+		dir := npmJobDir(t, strings.TrimPrefix(c.tag, "v"), c.state)
 		env := setupNodeEnv(dir)
 		maps.Copy(env, map[string]string{"TAG": c.tag, "NPM_STATE": filepath.Join(dir, "state.json"), "NPM_LOG": filepath.Join(dir, "npm.log"), npmTokenEnv: "tok-secret"})
 		maps.Copy(env, c.env)
@@ -1291,8 +1377,10 @@ func TestReleaseNPMDistTagScripts(t *testing.T) {
 			t.Errorf("%s: move latest: exit %d, npm ran\n%s\nwant %d,\n%s\n%s%s", c.name, r.code, log, c.moveCode, c.adds, r.stdout, r.stderr)
 		}
 		checkNpmAuth(t, c.name, r)
-		// The check has setup-node's stand-in, not the token: npm dist-tag add would fail.
+		// The check has setup-node's stand-in, not the token: npm dist-tag add would fail. No
+		// wait: a state that is wrong now fails at once (TestReleaseNPMCheckPolls has the wait).
 		maps.Copy(env, setupNodeEnv(dir))
+		maps.Copy(env, map[string]string{"CLD_NPM_WAIT_SECONDS": "0", "CLD_NPM_WAIT_INTERVAL_SECONDS": "0"})
 		k := runStep(t, wf, "npm", npmDistTags, dir, env, stubs)
 		if k.code != c.checkCode {
 			t.Errorf("%s: check: exit %d, want %d:\n%s%s", c.name, k.code, c.checkCode, k.stdout, k.stderr)
@@ -1302,6 +1390,278 @@ func TestReleaseNPMDistTagScripts(t *testing.T) {
 		}
 		if c.checkCode == 0 && !strings.Contains(k.stdout, "@acme/cli: latest ") {
 			t.Errorf("%s: the check does not print the dist-tags:\n%s", c.name, k.stdout)
+		}
+	}
+}
+
+// TestReleaseNPMRegistryScript: the npm job holds id-token and the npm token and runs no
+// repository code but packaging/npm/registry.py, which the packages job copies into its
+// artifact; the npm job runs it only after checking its SHA-256 against the one the workflow
+// names, which is this file's, and never in a step that receives the token. The wait's budget
+// and interval are the script's defaults: the workflow does not set them.
+func TestReleaseNPMRegistryScript(t *testing.T) {
+	wf := releaseTree(t)
+	script, err := os.ReadFile(filepath.Join("..", "..", "packaging", "npm", "registry.py"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(script)
+	want := `echo "` + hex.EncodeToString(sum[:]) + `  packages/registry.py" | sha256sum -c -`
+	if got := strings.TrimSpace(ystr(wfStep(t, wf, "npm", npmScript), "run")); got != want {
+		t.Errorf("%s: run is\n%s\nwant (packaging/npm/registry.py's SHA-256)\n%s", npmScript, got, want)
+	}
+	if !strings.Contains(ystr(wfStep(t, wf, "packages", "Build and test the wheels and npm packages from the signed archives"), "run"),
+		"\ncp packaging/npm/registry.py \"$RUNNER_TEMP/packages/\"\n") {
+		t.Error("the packages job does not copy packaging/npm/registry.py into its artifact")
+	}
+	checked := false
+	var runs []string
+	for _, s := range wfSteps(t, wf, "npm") {
+		id := stepID(s)
+		run := ystr(s, "run")
+		if id == npmScript {
+			checked = true
+			continue
+		}
+		if !strings.Contains(run, "registry.py") {
+			continue
+		}
+		runs = append(runs, id)
+		if !checked {
+			t.Errorf("%s runs registry.py before its SHA-256 is checked", id)
+		}
+		if strings.Contains(strings.Join(yflat(s), "\n"), npmTokenEnv) {
+			t.Errorf("%s runs registry.py with the npm token", id)
+		}
+	}
+	if want := []string{npmChoose, npmWait, npmDistTags}; !slices.Equal(runs, want) {
+		t.Errorf("registry.py runs in %q, want %q", runs, want)
+	}
+	if strings.Contains(releaseWorkflow(t), "CLD_NPM_WAIT") {
+		t.Error("the workflow sets the wait's budget or interval: they are the script's defaults")
+	}
+
+	// The check passes on the repository's file and fails on any other.
+	dir := npmJobDir(t, "1.0.0", nil)
+	if r := runStep(t, wf, "npm", npmScript, dir, nil, nil); r.code != 0 {
+		t.Errorf("%s: exit %d on the repository's file:\n%s%s", npmScript, r.code, r.stdout, r.stderr)
+	}
+	writeFiles(t, dir, map[string]string{"packages/registry.py": string(script) + "\n"})
+	if r := runStep(t, wf, "npm", npmScript, dir, nil, nil); r.code == 0 {
+		t.Errorf("%s: passes a changed file", npmScript)
+	}
+}
+
+// TestReleaseNPMChooseDistTag: a pre-release goes to next without reading the registry; a final
+// release to latest when it is higher than every final release published under any name, and
+// otherwise to latest-<major>.<minor>; a registry error fails, a name not on it yet does not.
+func TestReleaseNPMChooseDistTag(t *testing.T) {
+	wf := releaseTree(t)
+	only := func(main, plat []string) map[string]npmPkg {
+		return map[string]npmPkg{"@acme/cli": {Tags: npmTags(), Versions: main}, "@acme/cli-linux-x64": {Tags: npmTags(), Versions: plat}}
+	}
+	both := func(versions ...string) map[string]npmPkg { return npmBoth(npmTags(), versions...) }
+	for _, c := range []struct {
+		name, version string
+		state         map[string]npmPkg
+		env           map[string]string
+		code          int
+		tag, says     string
+	}{
+		{name: "a pre-release, without reading the registry", version: "2.0.0-beta.2", state: both("2.1.0"), env: map[string]string{"VIEW_FAIL": "1"}, tag: "next"},
+		{name: "the first final release", version: "2.0.0", state: both("0.0.0-stage", "2.0.0-beta.1", "2.0.0-rc.1"), tag: "latest",
+			says: "higher than every final release"},
+		{name: "the names are not on the registry yet", version: "2.0.0", state: map[string]npmPkg{}, tag: "latest"},
+		{name: "a higher final release", version: "2.1.0", state: both("2.0.0", "2.0.1", "2.1.0-rc.1"), tag: "latest"},
+		{name: "an older line", version: "2.0.1", state: both("2.0.0", "2.1.0"), tag: "latest-2.0", says: "lower than the final release 2.1.0: published under latest-2.0; latest stays"},
+		{name: "an older line, on one name only", version: "2.0.1", state: only([]string{"2.0.0"}, []string{"2.0.0", "2.1.0"}), tag: "latest-2.0"},
+		{name: "a re-run of an older line", version: "2.0.1", state: both("2.0.0", "2.0.1", "2.1.0"), tag: "latest-2.0"},
+		{name: "a re-run of the newest", version: "2.1.0", state: both("2.0.0", "2.0.1", "2.1.0"), tag: "latest"},
+		{name: "a newer pre-release does not count", version: "2.1.0", state: both("2.0.0", "2.2.0-beta.1"), tag: "latest"},
+		{name: "numbers, not strings", version: "10.0.0", state: both("9.9.9"), tag: "latest"},
+		{name: "an older major", version: "1.9.3", state: both("2.0.0"), tag: "latest-1.9"},
+		{name: "the registry fails", version: "2.0.0", state: both("1.0.0"), env: map[string]string{"VIEW_FAIL": "1"}, code: 1, says: "cannot read its versions"},
+		{name: "an empty answer", version: "2.0.0", state: both("1.0.0"), env: map[string]string{"VIEW_EMPTY": "1"}, code: 1, says: "cannot read its versions: an empty answer"},
+	} {
+		dir := npmJobDir(t, c.version, c.state)
+		env := setupNodeEnv(dir)
+		maps.Copy(env, map[string]string{"TAG": "v" + c.version, "NPM_STATE": filepath.Join(dir, "state.json")})
+		maps.Copy(env, c.env)
+		r := runStep(t, wf, "npm", npmChoose, dir, env, map[string]string{"npm": npmRegistryStub})
+		want := ""
+		if c.tag != "" && c.code == 0 {
+			want = "dist_tag=" + c.tag + "\n"
+		}
+		if r.code != c.code || r.output != want || !strings.Contains(r.stderr, c.says) {
+			t.Errorf("%s: exit %d output %q, want %d %q saying %q:\n%s%s", c.name, r.code, r.output, c.code, want, c.says, r.stdout, r.stderr)
+		}
+	}
+}
+
+// TestReleaseNPMWait: after the publish, the job waits, polling the registry, until every name
+// lists this version (a 404, the placeholder alone or a failed read is "not yet"), then the
+// strict steps run; the wait is bounded and its failure names what is missing. The interval is
+// 0 so that nothing sleeps; the budget, large when the wait must succeed, is never reached then.
+func TestReleaseNPMWait(t *testing.T) {
+	wf := releaseTree(t)
+	const b1 = "2.0.0-beta.1"
+	adds := "dist-tag add @acme/cli-linux-x64@" + b1 + " latest\ndist-tag add @acme/cli@" + b1 + " latest\n"
+	// staged gives the two packages, once visible, the dist-tags and versions, and first the
+	// answers of a staged publish, per name.
+	staged := func(tags map[string]string, main, plat []string) map[string]npmPkg {
+		m := npmBoth(tags, "0.0.0-stage", b1)
+		m["@acme/cli"] = npmPkg{Tags: m["@acme/cli"].Tags, Versions: m["@acme/cli"].Versions, Staged: main}
+		m["@acme/cli-linux-x64"] = npmPkg{Tags: m["@acme/cli-linux-x64"].Tags, Versions: m["@acme/cli-linux-x64"].Versions, Staged: plat}
+		return m
+	}
+	ready := npmTags("latest", b1, "next", b1)
+	for _, c := range []struct {
+		name     string
+		state    map[string]npmPkg
+		budget   string
+		code     int
+		views    int // npm view calls by the wait, when not 0
+		says     []string
+		notSays  []string
+		adds     string
+		moveSays string
+	}{
+		{name: "everything is visible: no wait", state: staged(ready, nil, nil), views: 2,
+			says: []string{"the registry shows " + b1 + " for all 2 packages"}, notSays: []string{"waiting"}, moveSays: "latest is already " + b1},
+		{name: "a 404, then the placeholder, then the version, at different times per name",
+			state:  staged(ready, []string{"404", "404", "stage"}, []string{"404", "stage", "stage", "stage", "stage"}),
+			views:  10,
+			budget: "600",
+			says: []string{"waiting for 2 of 2 packages to appear: @acme/cli-linux-x64 (not found), @acme/cli (not found)",
+				"waiting for 2 of 2 packages to appear: @acme/cli-linux-x64 (versions: 0.0.0-stage), @acme/cli (not found)",
+				"waiting for 1 of 2 packages to appear: @acme/cli-linux-x64 (versions: 0.0.0-stage) (",
+				"the registry shows " + b1 + " for all 2 packages"},
+			notSays: []string{"waiting for 0"}, moveSays: "latest is already " + b1},
+		{name: "a failed read is not yet", state: staged(ready, []string{"fail", "fail"}, nil), budget: "600",
+			says: []string{"waiting for 1 of 2 packages to appear: @acme/cli (npm view failed: npm error code E500)", "the registry shows"}},
+		{name: "latest is still the placeholder when the version appears", state: staged(npmTags("latest", "0.0.0-stage", "next", b1), []string{"stage"}, []string{"404"}),
+			budget: "600", adds: adds, moveSays: "latest is 0.0.0-stage, not a release version; latest becomes " + b1},
+		{name: "the budget runs out", state: staged(ready, nil, []string{"404", "stage", "stage"}), budget: "0", code: 1,
+			says: []string{"does not show " + b1 + " for 1 of 2 packages: @acme/cli-linux-x64 (not found)", "The publish step succeeded",
+				"Re-running this job later is safe"},
+			notSays: []string{"@acme/cli (", "waiting"}},
+	} {
+		dir := npmJobDir(t, b1, c.state)
+		env := setupNodeEnv(dir)
+		maps.Copy(env, map[string]string{"TAG": "v" + b1, "NPM_STATE": filepath.Join(dir, "state.json"), "NPM_LOG": filepath.Join(dir, "npm.log"),
+			"VIEW_LOG": filepath.Join(dir, "view.log"), "CLD_NPM_WAIT_INTERVAL_SECONDS": "0"})
+		if c.budget != "" {
+			env["CLD_NPM_WAIT_SECONDS"] = c.budget
+		}
+		stubs := map[string]string{"npm": npmRegistryStub}
+		w := runStep(t, wf, "npm", npmWait, dir, env, stubs)
+		out := w.stdout + w.stderr
+		if w.code != c.code {
+			t.Errorf("%s: wait: exit %d, want %d:\n%s", c.name, w.code, c.code, out)
+		}
+		for _, s := range c.says {
+			if !strings.Contains(out, s) {
+				t.Errorf("%s: wait does not say %q:\n%s", c.name, s, out)
+			}
+		}
+		for _, s := range c.notSays {
+			if strings.Contains(out, s) {
+				t.Errorf("%s: wait says %q:\n%s", c.name, s, out)
+			}
+		}
+		views, _ := os.ReadFile(filepath.Join(dir, "view.log"))
+		if n := strings.Count(string(views), "\n"); c.views != 0 && n != c.views {
+			t.Errorf("%s: wait read the registry %d times, want %d:\n%s", c.name, n, c.views, views)
+		}
+		if c.code != 0 {
+			continue
+		}
+		// Then the strict steps, unchanged by the wait, see the real versions.
+		maps.Copy(env, map[string]string{npmTokenEnv: "tok-secret"})
+		r := runStep(t, wf, "npm", npmLatest, dir, env, stubs)
+		log, _ := os.ReadFile(filepath.Join(dir, "npm.log"))
+		if r.code != 0 || string(log) != c.adds || !strings.Contains(r.stdout, c.moveSays) {
+			t.Errorf("%s: move latest: exit %d, npm ran\n%s\nwant 0,\n%s\nsaying %q:\n%s%s", c.name, r.code, log, c.adds, c.moveSays, r.stdout, r.stderr)
+		}
+		maps.Copy(env, setupNodeEnv(dir))
+		if k := runStep(t, wf, "npm", npmDistTags, dir, env, stubs); k.code != 0 {
+			t.Errorf("%s: check: exit %d:\n%s%s", c.name, k.code, k.stdout, k.stderr)
+		}
+	}
+}
+
+// TestReleaseNPMCheckPolls: the last check is polled until it passes, since the registry
+// applies dist-tag changes minutes after npm accepts them (the version and next lagging, latest
+// lagging its dist-tag add, at a different time per name); a state that never becomes right
+// fails when the budget runs out, with every problem; a state already right is read once.
+func TestReleaseNPMCheckPolls(t *testing.T) {
+	wf := releaseTree(t)
+	const b1, b2 = "2.0.0-beta.1", "2.0.0-beta.2"
+	right := npmTags("latest", b2, "next", b2)
+	// What the second pre-release's registry showed after its publish and dist-tag add: on
+	// one name nothing yet, on the other the version and next but not latest.
+	nothingYet := npmPkg{Tags: npmTags("latest", b1, "next", b1), Versions: []string{b1}}
+	latestLags := npmPkg{Tags: npmTags("latest", b1, "next", b2), Versions: []string{b1, b2}}
+	lagging := func(main, plat int) map[string]npmPkg {
+		m := npmBoth(right, b1, b2)
+		m["@acme/cli"] = npmPkg{Tags: right, Versions: []string{b1, b2}, Staged: slices.Repeat([]string{"before"}, main), Before: &nothingYet}
+		m["@acme/cli-linux-x64"] = npmPkg{Tags: right, Versions: []string{b1, b2}, Staged: slices.Repeat([]string{"before"}, plat), Before: &latestLags}
+		return m
+	}
+	for _, c := range []struct {
+		name    string
+		state   map[string]npmPkg
+		env     map[string]string
+		code    int
+		views   int
+		says    []string
+		notSays []string
+	}{
+		{name: "already right: no wait", state: lagging(0, 0), views: 2,
+			says:    []string{"@acme/cli: latest " + b2 + ", next " + b2, "the dist-tags of all 2 packages are as " + b2 + " requires"},
+			notSays: []string{"waiting"}},
+		// Rounds: both wrong twice; the main package right on its third read; the platform
+		// package on its fifth: 2+2+2+1+1 reads.
+		{name: "lagging, then right, per name at different times", state: lagging(2, 4), env: map[string]string{"CLD_NPM_WAIT_SECONDS": "600"}, views: 8,
+			says: []string{
+				"waiting for the dist-tags of 2 of 2 packages: @acme/cli-linux-x64 (latest is " + b1 + ", not the highest pre-release " + b2 + "), @acme/cli (" +
+					b2 + " is not published; next is " + b1 + ", not " + b2 + " or a newer pre-release) (",
+				"waiting for the dist-tags of 1 of 2 packages: @acme/cli-linux-x64 (latest is " + b1,
+				"@acme/cli-linux-x64: latest " + b2 + ", next " + b2, "the dist-tags of all 2 packages are as " + b2 + " requires"}},
+		{name: "never right", state: npmBoth(npmTags("latest", "2.0.0-beta.0", "next", b2), b1, b2), code: 1,
+			env: map[string]string{"CLD_NPM_WAIT_SECONDS": "0.5", "CLD_NPM_WAIT_INTERVAL_SECONDS": "0.05"},
+			says: []string{"@acme/cli: latest is 2.0.0-beta.0, not the highest pre-release " + b2,
+				"@acme/cli-linux-x64: latest is 2.0.0-beta.0", "@acme/cli: latest 2.0.0-beta.0, next " + b2,
+				"the dist-tags of 2 of 2 packages are not as " + b2 + " requires", "The publish and dist-tag steps succeeded",
+				"Re-running this job later is safe", "If the same problems remain, the dist-tags are wrong"},
+			notSays: []string{"are as " + b2 + " requires"}},
+		{name: "a failing registry, to the end", state: npmBoth(right, b1, b2), code: 1,
+			env:  map[string]string{"CLD_NPM_WAIT_SECONDS": "0", "VIEW_FAIL": "1"},
+			says: []string{"@acme/cli: npm view failed: npm error code E500"}},
+	} {
+		dir := npmJobDir(t, b2, c.state)
+		env := setupNodeEnv(dir)
+		maps.Copy(env, map[string]string{"TAG": "v" + b2, "NPM_STATE": filepath.Join(dir, "state.json"), "VIEW_LOG": filepath.Join(dir, "view.log"),
+			"CLD_NPM_WAIT_INTERVAL_SECONDS": "0"})
+		maps.Copy(env, c.env)
+		k := runStep(t, wf, "npm", npmDistTags, dir, env, map[string]string{"npm": npmRegistryStub})
+		out := k.stdout + k.stderr
+		if k.code != c.code {
+			t.Errorf("%s: exit %d, want %d:\n%s", c.name, k.code, c.code, out)
+		}
+		for _, s := range c.says {
+			if !strings.Contains(out, s) {
+				t.Errorf("%s: does not say %q:\n%s", c.name, s, out)
+			}
+		}
+		for _, s := range c.notSays {
+			if strings.Contains(out, s) {
+				t.Errorf("%s: says %q:\n%s", c.name, s, out)
+			}
+		}
+		views, _ := os.ReadFile(filepath.Join(dir, "view.log"))
+		if n := strings.Count(string(views), "\n"); c.views != 0 && n != c.views {
+			t.Errorf("%s: read the registry %d times, want %d:\n%s", c.name, n, c.views, views)
 		}
 	}
 }
@@ -1386,6 +1746,7 @@ var wantStepEnv = []string{
 	"npm: The GitHub release must be published first: GH_TOKEN=${{ github.token }}",
 	"npm: The release's files are this run's: GH_TOKEN=${{ github.token }}",
 	"npm: " + npmLatest + ": NODE_AUTH_TOKEN=${{ secrets.SDK_NPM_AUTH_TOKEN }}",
+	"npm: " + npmPublish + ": DIST_TAG=${{ steps.disttag.outputs.dist_tag }}",
 	"npm: " + npmPublish + ": NODE_AUTH_TOKEN=${{ secrets.SDK_NPM_AUTH_TOKEN }}",
 	"packages: Check signing and notarisation: ALLOW_UNSIGNED=${{ vars.CLD_ALLOW_UNSIGNED_MACOS }}",
 	"packages: Check signing and notarisation: CLD_MACOS_TEAM_ID=${{ vars.CLD_MACOS_TEAM_ID }}",

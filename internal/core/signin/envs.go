@@ -129,7 +129,7 @@ func (g *GatewayLister) List(ctx context.Context, token, hint string) (Listing, 
 	requested := map[int]bool{}
 	retried := false
 	for n := 0; n < MaxListPages; n++ {
-		body, status, err := g.get(ctx, token, page, header)
+		body, status, respHeader, err := g.get(ctx, token, page, header)
 		if err != nil {
 			return Listing{}, err
 		}
@@ -139,7 +139,7 @@ func (g *GatewayLister) List(ctx context.Context, token, hint string) (Listing, 
 			continue
 		}
 		if status < 200 || status > 299 {
-			return Listing{}, g.answerError(status, body)
+			return Listing{}, g.answerError(status, respHeader, body)
 		}
 		var doc struct {
 			Data []json.RawMessage `json:"data"`
@@ -226,8 +226,8 @@ func asksForCloud(body []byte) bool {
 	return strings.Contains(b, "cloud_name") || strings.Contains(b, "cloud name") || strings.Contains(b, strings.ToLower(cloudHeader))
 }
 
-// get sends one listing request.
-func (g *GatewayLister) get(ctx context.Context, token string, page int, cloud string) ([]byte, int, error) {
+// get sends one listing request and returns the body, status and response header.
+func (g *GatewayLister) get(ctx context.Context, token string, page int, cloud string) ([]byte, int, http.Header, error) {
 	timeout := g.Timeout
 	if timeout <= 0 {
 		timeout = RequestTimeout
@@ -240,7 +240,7 @@ func (g *GatewayLister) get(ctx context.Context, token string, page int, cloud s
 	}
 	req, err := http.NewRequestWithContext(actx, http.MethodGet, strings.TrimRight(g.Host, "/")+ListPath+"?"+q.Encode(), nil)
 	if err != nil {
-		return nil, 0, clierr.New(clierr.Internal, "could not build the environment listing request")
+		return nil, 0, nil, clierr.New(clierr.Internal, "could not build the environment listing request")
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "application/json")
@@ -250,14 +250,14 @@ func (g *GatewayLister) get(ctx context.Context, token string, page int, cloud s
 	}
 	resp, err := g.HTTP.Do(req)
 	if err != nil {
-		return nil, 0, g.sendError(ctx, actx, err, timeout)
+		return nil, 0, nil, g.sendError(ctx, actx, err, timeout)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
 	if err != nil {
-		return nil, 0, g.sendError(ctx, actx, err, timeout)
+		return nil, 0, nil, g.sendError(ctx, actx, err, timeout)
 	}
-	return body, resp.StatusCode, nil
+	return body, resp.StatusCode, resp.Header, nil
 }
 
 // sendError maps a failure to reach the gateway, from the contexts and the error's type only.
@@ -277,8 +277,8 @@ func (g *GatewayLister) sendError(parent, attempt context.Context, err error, ti
 }
 
 // answerError is the error for a refusal: the status and the server's message, masked before
-// it is shortened.
-func (g *GatewayLister) answerError(status int, body []byte) error {
+// it is shortened, and the request ID in header (X-Request-Id, in the accepted form).
+func (g *GatewayLister) answerError(status int, header http.Header, body []byte) error {
 	code := clierr.API
 	if status == http.StatusUnauthorized || status == http.StatusForbidden {
 		code = clierr.AuthInvalid
@@ -309,6 +309,7 @@ func (g *GatewayLister) answerError(status int, body []byte) error {
 	e := clierr.New(code, msg+".")
 	e.Fix = "Pass the clouds to save with --cloud <name>."
 	e.HTTPStatus = status
+	e.RequestID = clierr.RequestIDFrom(header)
 	return e
 }
 

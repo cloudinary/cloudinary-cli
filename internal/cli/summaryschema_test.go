@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -168,7 +169,7 @@ func checkSummaryError(v any) error {
 	if !isObj {
 		return errors.New("error is not an object")
 	}
-	if err := onlyKeys(m, "error.", "code", "exit_code", "message", "fix", "http_status", "api_message", "retry_after"); err != nil {
+	if err := onlyKeys(m, "error.", "code", "exit_code", "message", "fix", "http_status", "api_message", "retry_after", "request_id"); err != nil {
 		return err
 	}
 	code, has := m["code"]
@@ -193,8 +194,19 @@ func checkSummaryError(v any) error {
 	if err := stringKey(m, "error.", "api_message", false, 0); err != nil {
 		return err
 	}
-	return intKey(m, "error.", "retry_after", false, 0, -1)
+	if err := intKey(m, "error.", "retry_after", false, 0, -1); err != nil {
+		return err
+	}
+	if v, has := m["request_id"]; has {
+		if s, isStr := v.(string); !isStr || !requestIDPattern.MatchString(s) {
+			return fmt.Errorf("error.request_id %v does not match %s", v, requestIDPattern)
+		}
+	}
+	return nil
 }
+
+// requestIDPattern is the schema's pattern for error.request_id.
+var requestIDPattern = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
 
 // onlyKeys reports a key of m that is not in keys (additionalProperties: false).
 func onlyKeys(m map[string]any, prefix string, keys ...string) error {
@@ -295,9 +307,10 @@ func TestSummarySchemaChecker(t *testing.T) {
 		`{"ok":true,"dry_run":true,"next_actions":[{"command":"cld errors","kind":"run"}]}`,
 		`{"ok":false,"error":{"code":"USAGE","exit_code":2,"message":"Input needed: name.","fix":"Pass --name <value>."}}`,
 		`{"ok":false,"error":{"code":"NOT_FOUND","exit_code":4,"message":"Asset not found.","fix":"Check the name; list what exists.","http_status":404,"api_message":"Resource not found - shoes"}}`,
+		`{"ok":false,"error":{"code":"API","exit_code":6,"message":"The API failed (HTTP 500): General Error.","fix":"Retry in a moment; the server failed.","http_status":500,"api_message":"General Error","request_id":"0123456789abcdef0123456789abcdef"}}`,
 		`{"ok":false,"error":{"code":"PARTIAL","exit_code":11,"message":"2 of 5 items failed.","fix":"Retry only the failed items listed."},"items":{"total":5,"succeeded":3,"failed":2}}`,
 		// Every optional key at once.
-		`{"ok":false,"completed":true,"dry_run":true,"outcome":"o","error":{"code":"RATE_LIMITED","exit_code":8,"message":"m","fix":"f","http_status":429,"api_message":"","retry_after":0},` +
+		`{"ok":false,"completed":true,"dry_run":true,"outcome":"o","error":{"code":"RATE_LIMITED","exit_code":8,"message":"m","fix":"f","http_status":429,"api_message":"","retry_after":0,"request_id":"0123456789abcdef0123456789abcdef"},` +
 			`"items":{"total":0,"succeeded":0,"failed":0},"warnings":["w"],"tips":["t"],"next_actions":[{"command":"c","kind":"human","description":""}]}`,
 	}
 	for _, line := range valid {
@@ -340,6 +353,10 @@ func TestSummarySchemaChecker(t *testing.T) {
 		{"http_status 600", `{"ok":false,"error":{` + e + `,"http_status":600}}`},
 		{"api_message not string", `{"ok":false,"error":{` + e + `,"api_message":1}}`},
 		{"negative retry_after", `{"ok":false,"error":{` + e + `,"retry_after":-1}}`},
+		{"empty request_id", `{"ok":false,"error":{` + e + `,"request_id":""}}`},
+		{"request_id with escape", `{"ok":false,"error":{` + e + `,"request_id":"a\u001b[31m"}}`},
+		{"request_id not string", `{"ok":false,"error":{` + e + `,"request_id":7}}`},
+		{"request_id too long", `{"ok":false,"error":{` + e + `,"request_id":"` + strings.Repeat("0", 129) + `"}}`},
 		{"items not object", `{"ok":true,"items":5}`},
 		{"items missing failed", `{"ok":true,"items":{"total":1,"succeeded":1}}`},
 		{"items extra key", `{"ok":true,"items":{"total":1,"succeeded":1,"failed":0,"skipped":0}}`},

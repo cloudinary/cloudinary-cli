@@ -117,6 +117,7 @@ type runOpts struct {
 	http     http.RoundTripper  // the sender; nil: a plain client on the loopback address
 	terminal bool
 	stdin    string
+	keys     []string // set: stdin and stderr a terminal the arrow-key picker draws on, and its keys
 }
 
 func (r *signinRig) rc(o runOpts) (*runctx.Context, *browsingStderr) {
@@ -143,6 +144,9 @@ func (r *signinRig) rc(o runOpts) (*runctx.Context, *browsingStderr) {
 	if r.kc != nil {
 		rc.Keychain = keychain.Guard(r.kc, 0)
 		rc.KeychainAvailable = func() bool { return true }
+	}
+	if o.keys != nil {
+		pickerTerminal(rc, o.keys)
 	}
 	return rc, stderr
 }

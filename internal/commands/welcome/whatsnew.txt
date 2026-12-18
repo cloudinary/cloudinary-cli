@@ -1,4 +1,5 @@
-cld init sets you up, with or without an account
+cld init can sign you in with a browser
+API errors show a request ID for Cloudinary support
 Secrets saved in your OS keychain
 Tab completion for bash, zsh, fish and PowerShell
 Every Cloudinary API operation through cld api

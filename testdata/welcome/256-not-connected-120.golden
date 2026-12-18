@@ -18,9 +18,9 @@
   [38;5;63m❯[0m cld upload <file>  [2madd your first asset[0m
 
   [1;38;5;63mWhat's new[0m
-  [38;5;63m+[0m cld init sets you up, with or without an account
+  [38;5;63m+[0m cld init can sign you in with a browser
+  [38;5;63m+[0m API errors show a request ID for Cloudinary support
   [38;5;63m+[0m Secrets saved in your OS keychain
-  [38;5;63m+[0m Tab completion for bash, zsh, fish and PowerShell
 
   [2m────────────────────────────────────────────────────────────────────────────[0m
   [2mcld --help for all commands                             cld learn for agents[0m

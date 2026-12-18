@@ -200,7 +200,7 @@ func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
 		if p.bearer && resp.Status == http.StatusUnauthorized {
 			if CloudMismatch(resp.Header, resp.Body) {
 				refused(req, resp)
-				return Response{}, c.mismatchError(resp.Status, resp.Body)
+				return Response{}, c.mismatchError(resp.Status, resp.Header, resp.Body)
 			}
 			if !reauthed && p.rewindable {
 				reauthed = true
@@ -208,10 +208,10 @@ func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
 				switch {
 				case errors.Is(err, ErrNoRefresh):
 					refused(req, resp)
-					return Response{}, c.bearerError(resp.Status, resp.Body)
+					return Response{}, c.bearerError(resp.Status, resp.Header, resp.Body)
 				case errors.Is(err, ErrTokenFresh):
 					refused(req, resp)
-					return Response{}, c.freshRefused(resp.Status, resp.Body)
+					return Response{}, c.freshRefused(resp.Status, resp.Header, resp.Body)
 				case err != nil:
 					refused(req, resp)
 					return Response{}, err
@@ -221,11 +221,11 @@ func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
 			}
 			// Refused again with a token just refreshed: the API's refusal, not an expiry.
 			refused(req, resp)
-			return Response{}, c.freshRefused(resp.Status, resp.Body)
+			return Response{}, c.freshRefused(resp.Status, resp.Header, resp.Body)
 		}
 		if resp.Status != 420 && resp.Status != 429 {
 			refused(req, resp)
-			return Response{}, c.errorFromResponse(resp.Status, resp.Body, nil)
+			return Response{}, c.errorFromResponse(resp.Status, resp.Header, resp.Body, nil)
 		}
 		wait, known := retryWait(resp.Header, c.now())
 		// retryWait caps a wait at maxRetryAfter, so the product cannot overflow; a capped wait
@@ -244,7 +244,7 @@ func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
 			ra = &wait
 		}
 		refused(req, resp)
-		return Response{}, c.errorFromResponse(resp.Status, resp.Body, ra)
+		return Response{}, c.errorFromResponse(resp.Status, resp.Header, resp.Body, ra)
 	}
 }
 

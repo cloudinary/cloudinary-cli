@@ -116,6 +116,9 @@ type initEnv struct {
 	now   time.Time
 	// goos, when set, is the platform whose rules the run follows (runctx.Context.GOOS).
 	goos string
+	// keys, when set, makes stdin and stderr a terminal the arrow-key picker can draw on, and
+	// are its input, one key (or line) per read.
+	keys []string
 }
 
 func newInitEnv(t *testing.T) *initEnv {
@@ -149,6 +152,9 @@ func (e *initEnv) runOn(outTTY bool, args ...string) result {
 	rc.Sleep = func(context.Context, time.Duration) error { return nil }
 	rc.StdinIsTerminal = e.tty
 	rc.StdoutIsTerminal, rc.StderrIsTerminal = outTTY, outTTY
+	if e.keys != nil {
+		pickerTerminal(rc, e.keys)
+	}
 	got := runWith(context.Background(), rc, args)
 	for _, leak := range []string{initSecret, initKey + ":" + initSecret} {
 		if strings.Contains(got.stdout, leak) || strings.Contains(got.stderr, leak) {
@@ -586,7 +592,7 @@ func TestClaimSuffixNames(t *testing.T) {
 		t.Errorf("init --name: %q", r.stderr)
 	}
 	acct := newInitEnv(t)
-	acct.tty, acct.stdin = true, "account\ncloudinary://111122223333444:pastedSECRETvalue000042@mine\n"
+	acct.tty, acct.stdin = true, "paste\ncloudinary://111122223333444:pastedSECRETvalue000042@mine\n"
 	if r := acct.run("init", "--name", "mine:claim", "--json"); errorCode(t, r) != "USAGE" || acct.api.all() != 0 {
 		t.Errorf("connect --name: %q", r.stderr)
 	}
@@ -829,8 +835,9 @@ func TestInitDryRun(t *testing.T) {
 }
 
 // TestInitTerminal: on a terminal nothing is created without a yes or --claimable;
-// declining exits 0 with nothing saved; each answer works; connecting reads the address
-// without echo, checks it and saves it as cld config -n would.
+// declining exits 0 with nothing saved; each answer works; paste reads the address without
+// echo, checks it and saves it as cld config -n would, as the default (the answer
+// account signs in with a browser, init_signin_test.go).
 func TestInitTerminal(t *testing.T) {
 	t.Parallel()
 	declined := newInitEnv(t)
@@ -864,9 +871,10 @@ func TestInitTerminal(t *testing.T) {
 	// Connecting: the pasted address is masked everywhere, checked with one ping, and saved.
 	const pastedSecret = "pastedSECRETvalue000042"
 	acct := newInitEnv(t)
-	acct.tty, acct.stdin = true, "account\nCLOUDINARY_URL=cloudinary://111122223333444:"+pastedSecret+"@mine\n"
+	acct.tty, acct.stdin = true, "paste\nCLOUDINARY_URL=cloudinary://111122223333444:"+pastedSecret+"@mine\n"
 	r := acct.run("init", "--json")
 	if r.code != 0 || !strings.Contains(r.stdout, `"action":"connected"`) || !strings.Contains(r.stdout, `"name":"mine"`) ||
+		!strings.Contains(r.stdout, `"default":"made"`) ||
 		acct.api.creates() != 0 || acct.api.all() != 1 || strings.Contains(r.stdout+r.stderr, pastedSecret) {
 		t.Errorf("connect: exit %d, %d requests: %q %q", r.code, acct.api.all(), r.stdout, r.stderr)
 	}

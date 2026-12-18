@@ -24,6 +24,11 @@ bin="$1"
 here=$(cd "$(dirname "$0")" && pwd)
 install_sh="$here/install.sh"
 shell="${INSTALL_SH_SHELL:-sh}"
+# No case waits between download attempts, and each uses the default number of attempts unless
+# it sets one.
+CLD_INSTALL_RETRY_DELAY=0
+export CLD_INSTALL_RETRY_DELAY
+unset CLD_INSTALL_RETRIES
 # The module install.sh recognises cld 2 by (TestReleaseParameters checks it is go.mod's).
 cld_module=$(sed -n 's/^CLD_MODULE="\(.*\)"$/\1/p' "$install_sh")
 [ -n "$cld_module" ] || {
@@ -778,11 +783,23 @@ failed "not a GitHub repository: github:noslash"
 
 # The download tools' flags, with a fake curl and a fake wget that record their arguments and
 # serve https://fake.invalid/<path> from the local server's files. Nothing reaches the network.
+# FAKE_FAULTS names a file of lines "<file name> <fault>...": the nth request for an address
+# whose last path element is <file name> gets the nth fault, and later requests are served as
+# usual. A fault is ok (served as usual), dns (the host does not resolve), redirdns (a redirect
+# to release-assets.fake.invalid, which does not resolve), trunc (the transfer breaks off
+# halfway), an HTTP status such as 404 or 503, or h2404 (a 404 that curl reports with exit 56,
+# as some curl versions do over HTTP/2). Each tool fails as the real one does: curl with its exit
+# code and message (and -w's status and address), GNU wget with exit 4 or 8, BusyBox wget with
+# exit 1 and a message.
 mkdir -p "$work/fakecurl" "$work/fakewget"
 cat >"$work/fakecurl/curl" <<'EOF_FAKE'
 #!/bin/sh
 # A fake curl or wget, by the name it runs as. FAKE_WGET=busybox: a wget with no --show-progress.
 name=${0##*/}
+if [ "$name" = sleep ]; then
+	printf 'sleep %s\n' "$*" >>"$FAKE_SLEEP_LOG"
+	exit 0
+fi
 printf '%s %s\n' "$name" "$*" >>"$FAKE_LOG"
 if [ "$name" = wget ] && [ "${1:-}" = --help ]; then
 	if [ "${FAKE_WGET:-wget}" = busybox ]; then
@@ -794,7 +811,7 @@ if [ "$name" = wget ] && [ "${1:-}" = --help ]; then
 	echo "       --show-progress             display the progress bar in any verbosity mode"
 	exit 0
 fi
-out="" url="" w="" headers=0
+out="" url="" w="" headers=0 failflag=0
 while [ $# -gt 0 ]; do
 	case "$1" in
 	-o | -O)
@@ -802,12 +819,16 @@ while [ $# -gt 0 ]; do
 		shift 2
 		;;
 	-w)
-		w=1
+		w="$2"
 		shift 2
 		;;
 	--proto | --proto-redir | --max-redirs) shift 2 ;;
 	-S)
 		headers=1
+		shift
+		;;
+	-f*)
+		failflag=1
 		shift
 		;;
 	-*) shift ;;
@@ -817,30 +838,79 @@ while [ $# -gt 0 ]; do
 		;;
 	esac
 done
-code=404
+# A file left from an earlier attempt must be gone before the next one starts.
+if [ -n "$out" ] && [ -e "$out" ]; then echo "fake: $out was left by an earlier attempt" >&2; fi
+busybox=0
+[ "$name" = wget ] && [ "${FAKE_WGET:-wget}" = busybox ] && busybox=1
+code=404 path="" eff="$url" fault=ok
 case "$url" in
 https://fake.invalid/*)
 	path=${url#https://fake.invalid/}
 	path=${path%%\?*}
-	if [ -f "$FAKE_ROOT/$path" ]; then cp "$FAKE_ROOT/$path" "$out" && code=200; fi
 	;;
 esac
-if [ "$name" = curl ]; then
-	if [ -n "$w" ]; then
-		printf '%s' "$code"
-		exit 0
+if [ -n "${FAKE_FAULTS:-}" ] && [ -n "$path" ]; then
+	fname=${path##*/}
+	count="$FAKE_FAULTS.$fname.count"
+	i=$(($(cat "$count" 2>/dev/null || echo 0) + 1))
+	echo "$i" >"$count"
+	fault=$(awk -v n="$fname" -v i="$i" '$1 == n { f = $(i + 1) } END { print (f == "" ? "ok" : f) }' "$FAKE_FAULTS")
+fi
+# report <curl exit> <curl message> <GNU wget exit> <BusyBox message>: the tool's failure.
+report() {
+	if [ "$name" = curl ]; then
+		[ -z "$w" ] || printf '%s' "$w" | sed -e "s|%{http_code}|$code|" -e "s|%{url_effective}|$eff|"
+		echo "curl: ($1) $2" >&2
+		exit "$1"
 	fi
-	[ "$code" = 200 ] || exit 22
+	if [ "$busybox" = 1 ]; then
+		echo "wget: $4" >&2
+		exit 1
+	fi
+	exit "$3"
+}
+case "$fault" in
+dns)
+	code=000
+	report 6 "Could not resolve host: fake.invalid" 4 "bad address 'fake.invalid'"
+	;;
+redirdns)
+	code=302 eff="https://release-assets.fake.invalid/$path"
+	[ "$name" = curl ] || [ "$headers" = 0 ] || printf '  HTTP/1.1 302 Found\n  Location: %s\n' "$eff" >&2
+	report 6 "Could not resolve host: release-assets.fake.invalid" 4 "bad address 'release-assets.fake.invalid'"
+	;;
+trunc)
+	size=$(wc -c <"$FAKE_ROOT/$path")
+	dd if="$FAKE_ROOT/$path" of="$out" bs=1024 count=$((size / 2048)) 2>/dev/null
+	code=200
+	[ "$name" = curl ] || [ "$headers" = 0 ] || printf '  HTTP/1.1 200 OK\n' >&2
+	report 18 "transfer closed with $((size / 2)) bytes remaining to read" 4 "short read"
+	;;
+h2404)
+	code=404
+	report 56 "The requested URL returned error: 404" 8 "server returned error: HTTP/1.1 404 Not Found"
+	;;
+ok)
+	if [ -n "$path" ] && [ -f "$FAKE_ROOT/$path" ]; then cp "$FAKE_ROOT/$path" "$out" && code=200; fi
+	;;
+*) code=$fault ;;
+esac
+if [ "$name" = curl ]; then
+	if [ "$code" != 200 ] && [ "$failflag" = 1 ]; then report 22 "The requested URL returned error: $code"; fi
+	[ -z "$w" ] || printf '%s' "$w" | sed -e "s|%{http_code}|$code|" -e "s|%{url_effective}|$eff|"
 	exit 0
 fi
 if [ "$headers" = 1 ]; then printf '  HTTP/1.1 %s\n' "$code" >&2; fi
-[ "$code" = 200 ] || exit 8
+[ "$code" = 200 ] || report 0 "" 8 "server returned error: HTTP/1.1 $code"
 EOF_FAKE
 chmod 0755 "$work/fakecurl/curl"
 cp "$work/fakecurl/curl" "$work/fakewget/wget"
+# A sleep that only records how long it was asked to wait, so no case waits.
+cp "$work/fakecurl/curl" "$work/fakecurl/sleep"
+cp "$work/fakecurl/curl" "$work/fakewget/sleep"
 # A PATH without curl, for wget: the tools install.sh and the fake use, and nothing else.
 mkdir -p "$work/nocurl"
-for t in uname mktemp rm awk sed cut sha256sum sha512sum shasum tar gzip mkdir cp chmod mv ls dd grep; do
+for t in uname mktemp rm awk sed cut sha256sum sha512sum shasum tar gzip mkdir cp chmod mv ls dd grep cat wc tr; do
 	p=$(command -v "$t" 2>/dev/null) || continue
 	ln -s "$p" "$work/nocurl/$t"
 done
@@ -863,7 +933,9 @@ q() { printf "'%s'" "$1"; }
 # https://fake.invalid, through the fake curl or wget (busybox: a wget with no --show-progress),
 # with no gh. With tty, stdin and stderr are a terminal; stdout is a file either way. Sets what
 # run sets (err is what the terminal showed), and fetches (the tool's arguments, a line per run).
-# FAKE_TERM and FAKE_NO_COLOR set TERM and NO_COLOR.
+# FAKE_TERM and FAKE_NO_COLOR set TERM and NO_COLOR. The faults set with faults apply to this run
+# only. FAKE_DELAY and FAKE_RETRIES set CLD_INSTALL_RETRY_DELAY (default 0, and the fake sleep
+# only records it: sleeps, a line per pause) and CLD_INSTALL_RETRIES.
 run_fake() {
 	kind="$1" mode="$2"
 	shift 2
@@ -873,6 +945,8 @@ run_fake() {
 	dir="$work/bin$n"
 	mkdir -p "$home" "$tmpd"
 	: >"$work/fetches"
+	: >"$work/sleeps"
+	rm -f "$work/faults".*.count
 	fpath="$work/fakecurl:$PATH"
 	[ "$kind" = curl ] || fpath="$work/fakewget:$work/nocurl"
 	{
@@ -882,6 +956,8 @@ run_fake() {
 		printf 'CLD_INSTALL_FROM= CLD_INSTALL_GITHUB_API=https://fake.invalid/api CLD_INSTALL_GITHUB_URL=https://fake.invalid/dl '
 		printf 'CLD_INSTALL_GH=%s FAKE_ROOT=%s FAKE_LOG=%s FAKE_WGET=%s ' "$(q "$work/no-such-gh")" "$(q "$gh_root")" \
 			"$(q "$work/fetches")" "$kind"
+		printf 'FAKE_FAULTS=%s FAKE_SLEEP_LOG=%s CLD_INSTALL_RETRY_DELAY=%s CLD_INSTALL_RETRIES=%s ' "$(q "$work/faults")" \
+			"$(q "$work/sleeps")" "$(q "${FAKE_DELAY:-0}")" "$(q "${FAKE_RETRIES:-}")"
 		printf 'exec %s %s --dir %s' "$(q "$shell_path")" "$(q "$install_sh")" "$(q "$dir")"
 		for a in "$@"; do printf ' %s' "$(q "$a")"; done
 		printf ' >%s\n' "$(q "$work/out")"
@@ -899,7 +975,12 @@ run_fake() {
 	out=$(cat "$work/out")
 	err=$(cat "$work/err")
 	fetches=$(cat "$work/fetches")
+	sleeps=$(cat "$work/sleeps")
+	: >"$work/faults"
 }
+: >"$work/faults"
+# faults <line>...: the faults for the next run_fake, a line each (see the fake above).
+faults() { printf '%s\n' "$@" >"$work/faults"; }
 fake_archive="cld_1.2.3_${host_os}_${host_arch}.tar.gz"
 # fetch_of <name>: the fake's line for the download whose address (the last argument) ends in
 # /<name>.
@@ -998,6 +1079,223 @@ if [ "$code" -ne 0 ]; then bad "exit code $code: $err"; elif ! cmp -s "$bin" "$d
 	*) bad "wget was not asked for its options: $fetches" ;;
 	esac
 fi
+
+# Retries. lines_with <text> <pattern>: how many lines of <text> hold <pattern>. fetch_count
+# <name>: how many requests were made for the address ending in /<name>.
+lines_with() { printf '%s\n' "$1" | grep -c -F -- "$2" || true; }
+fetch_count() { printf '%s\n' "$fetches" | awk -v n="/$1" '{ u = $NF; sub(/\?.*/, "", u) } length(u) >= length(n) && substr(u, length(u) - length(n) + 1) == n { c++ } END { print c + 0 }'; }
+# gave_up_on <host> <attempts>: the run failed on a network failure after that many attempts,
+# with the final error naming the host and the other ways to install, and nothing installed.
+gave_up_on() {
+	case "$err" in *"install.sh: cannot download https://fake.invalid/dl/$gh_repo/releases/download/v1.2.3/$fake_archive: could not reach $1 ($2)
+This is usually the network (DNS, a VPN or a filter); running the same command again often works.
+cld can also be installed with pip or npm:
+  pip install --pre cloudinary-cli
+  npm install -g @cloudinary/cli@next"*) failed "could not reach $1" ;;
+	*) bad "exit $code, stderr: $err" ;;
+	esac
+}
+
+case_name="retry: the host does not resolve once, then the archive downloads and installs"
+faults "$fake_archive dns"
+run_fake curl pipe
+installed 1.2.3 "Verified: checksum
+"
+case "$out" in *retrying* | *Attempt*) bad "retry lines on stdout: $out" ;; esac
+if [ "$(fetch_count "$fake_archive")" != 2 ]; then bad "archive requests: $fetches"; fi
+if [ "$(lines_with "$err" retrying)" != 1 ]; then bad "retry lines: $err"; fi
+case "$err" in *"curl: (6) Could not resolve host: fake.invalid
+Attempt 1 of 3 failed: could not reach fake.invalid; retrying..."*) ;; *) bad "stderr: $err" ;; esac
+if [ -n "$sleeps" ]; then bad "paused with a delay of 0: $sleeps"; fi
+
+case_name="retry: the host never resolves: three attempts, then the final error"
+faults "$fake_archive dns dns dns dns"
+run_fake curl pipe
+gave_up_on fake.invalid "3 attempts"
+if [ "$(fetch_count "$fake_archive")" != 3 ]; then bad "archive requests: $fetches"; fi
+if [ "$(lines_with "$err" retrying)" != 2 ]; then bad "retry lines: $err"; fi
+if [ "$(lines_with "$err" "curl: (6) Could not resolve host")" != 3 ]; then bad "curl's lines: $err"; fi
+
+case_name="retry: a redirect to a host that does not resolve: the error names that host"
+faults "$fake_archive redirdns redirdns redirdns"
+run_fake curl pipe
+gave_up_on release-assets.fake.invalid "3 attempts"
+case "$err" in *"Attempt 1 of 3 failed: could not reach release-assets.fake.invalid; retrying..."*) ;; *) bad "stderr: $err" ;; esac
+
+case_name="retry: HTTP 404 is an answer: one attempt, the usual error"
+faults "$fake_archive 404"
+run_fake curl pipe
+failed "install.sh: cannot download https://fake.invalid/dl/$gh_repo/releases/download/v1.2.3/$fake_archive"
+if [ "$(fetch_count "$fake_archive")" != 1 ]; then bad "archive requests: $fetches"; fi
+case "$err" in *retrying* | *"pip install"* | *attempt*) bad "retried or the network error: $err" ;; esac
+
+case_name="retry: HTTP 404 that curl reports with exit 56 (HTTP/2): one attempt"
+faults "$fake_archive h2404"
+run_fake curl pipe
+failed "cannot download"
+if [ "$(fetch_count "$fake_archive")" != 1 ]; then bad "archive requests: $fetches"; fi
+case "$err" in *retrying* | *"pip install"*) bad "retried or the network error: $err" ;; esac
+
+case_name="retry: HTTP 403 is an answer: one attempt"
+faults "checksums.txt 403"
+run_fake curl pipe
+failed "cannot download https://fake.invalid/dl/$gh_repo/releases/download/v1.2.3/checksums.txt"
+if [ "$(fetch_count checksums.txt)" != 1 ]; then bad "checksums.txt requests: $fetches"; fi
+
+case_name="retry: HTTP 503, then 429: tried again, installs on the third attempt"
+faults "$fake_archive 503 429"
+run_fake curl pipe
+installed 1.2.3 "Verified: checksum"
+if [ "$(fetch_count "$fake_archive")" != 3 ]; then bad "archive requests: $fetches"; fi
+case "$err" in *"Attempt 1 of 3 failed: fake.invalid answered HTTP 503; retrying..."*"Attempt 2 of 3 failed: fake.invalid answered HTTP 429; retrying..."*) ;; *) bad "stderr: $err" ;; esac
+
+case_name="retry: HTTP 502 every time: the error says the server answered"
+faults "$fake_archive 502 502 502"
+run_fake curl pipe
+failed "cannot download https://fake.invalid/dl/$gh_repo/releases/download/v1.2.3/$fake_archive: fake.invalid answered HTTP 502 (3 attempts)
+This is usually a passing problem on the server; running the same command again often works.
+cld can also be installed with pip or npm:"
+
+case_name="retry: the release list is tried again"
+faults "releases dns"
+run_fake curl pipe
+installed 1.2.3 "Verified: checksum"
+if [ "$(fetch_count releases)" != 2 ]; then bad "release list requests: $fetches"; fi
+
+case_name="retry: the release list never resolves: the final error"
+faults "releases dns dns dns"
+run_fake curl pipe
+failed "install.sh: cannot list the releases of $gh_repo from https://fake.invalid/api: could not reach fake.invalid (3 attempts)
+This is usually the network (DNS, a VPN or a filter)"
+
+case_name="retry: checksums.txt is tried again"
+faults "checksums.txt dns"
+run_fake curl pipe
+installed 1.2.3 "Verified: checksum"
+if [ "$(fetch_count checksums.txt)" != 2 ]; then bad "checksums.txt requests: $fetches"; fi
+if [ "$(lines_with "$err" retrying)" != 1 ]; then bad "retry lines: $err"; fi
+
+case_name="retry: checksums.sha512.txt is tried again, and both checksums are checked"
+faults "checksums.sha512.txt 503"
+run_fake curl pipe --version 3.3.3
+installed 3.3.3 "Verified: checksums"
+if [ "$(fetch_count checksums.sha512.txt)" != 2 ]; then bad "checksums.sha512.txt requests: $fetches"; fi
+
+case_name="retry: a release without checksums.sha512.txt (HTTP 404): asked for once"
+run_fake curl pipe
+installed 1.2.3 "Verified: checksum"
+if [ "$(fetch_count checksums.sha512.txt)" != 1 ]; then bad "checksums.sha512.txt requests: $fetches"; fi
+case "$err" in *retrying*) bad "retried: $err" ;; esac
+
+case_name="retry: a transfer cut short is not used: tried again, and the full archive installs"
+faults "$fake_archive trunc"
+run_fake curl pipe
+installed 1.2.3 "Verified: checksum"
+case "$err" in *"curl: (18) transfer closed"*"Attempt 1 of 3 failed: the connection to fake.invalid broke off; retrying..."*) ;; *) bad "stderr: $err" ;; esac
+case "$err" in *"left by an earlier attempt"*) bad "the cut-short file was still there: $err" ;; esac
+
+case_name="retry: a transfer cut short every time: nothing installed, no partial file left"
+faults "$fake_archive trunc trunc trunc"
+run_fake curl pipe
+failed "the connection to fake.invalid broke off (3 attempts)"
+
+case_name="retry --quiet: a run that recovers prints nothing on stderr"
+faults "$fake_archive dns"
+run_fake curl pipe --quiet
+if [ -n "$err" ]; then bad "stderr: $err"; else installed 1.2.3 "Verified: checksum"; fi
+
+case_name="retry --quiet: no retry lines, but the final error and curl's line once"
+faults "$fake_archive dns dns dns"
+run_fake curl pipe --quiet
+gave_up_on fake.invalid "3 attempts"
+case "$err" in *retrying* | *Downloading*) bad "step lines with --quiet: $err" ;; esac
+if [ "$(lines_with "$err" "curl: (6) Could not resolve host")" != 1 ]; then bad "curl's lines: $err"; fi
+
+case_name="retry on a terminal: the retry line is a dimmed step line, and the bar stays on the archive"
+faults "$fake_archive dns"
+run_fake curl tty
+installed 1.2.3 "Verified: checksum"
+case "$err" in *"${esc}[2mAttempt 1 of 3 failed: could not reach fake.invalid; retrying...${esc}[0m"*) ;; *) bad "terminal: $err" ;; esac
+case "$(printf '%s\n' "$fetches" | grep -c -- --progress-bar)" in 2) ;; *) bad "progress bars: $fetches" ;; esac
+
+case_name="CLD_INSTALL_RETRY_DELAY: the pause between attempts"
+faults "$fake_archive dns dns"
+FAKE_DELAY=7
+run_fake curl pipe
+FAKE_DELAY=""
+installed 1.2.3 "Verified: checksum"
+if [ "$sleeps" != "sleep 7
+sleep 7" ]; then bad "pauses: $sleeps"; fi
+case "$err" in *"Attempt 2 of 3 failed: could not reach fake.invalid; retrying in 7 seconds..."*) ;; *) bad "stderr: $err" ;; esac
+
+case_name="CLD_INSTALL_RETRIES=1: a single attempt"
+faults "$fake_archive dns"
+FAKE_RETRIES=1
+run_fake curl pipe
+FAKE_RETRIES=""
+gave_up_on fake.invalid "1 attempt"
+if [ "$(fetch_count "$fake_archive")" != 1 ]; then bad "archive requests: $fetches"; fi
+
+case_name="CLD_INSTALL_RETRIES=5: more attempts"
+faults "$fake_archive dns dns dns dns"
+FAKE_RETRIES=5
+run_fake curl pipe
+FAKE_RETRIES=""
+installed 1.2.3 "Verified: checksum"
+if [ "$(fetch_count "$fake_archive")" != 5 ]; then bad "archive requests: $fetches"; fi
+
+case_name="CLD_INSTALL_RETRIES that is not a number of attempts is refused"
+CLD_INSTALL_RETRIES=0
+export CLD_INSTALL_RETRIES
+run "$release"
+unset CLD_INSTALL_RETRIES
+failed "CLD_INSTALL_RETRIES must be a number of attempts, 1 or more: 0"
+
+case_name="CLD_INSTALL_RETRY_DELAY that is not a number of seconds is refused"
+CLD_INSTALL_RETRY_DELAY=soon
+run "$release"
+CLD_INSTALL_RETRY_DELAY=0
+failed "CLD_INSTALL_RETRY_DELAY must be a whole number of seconds: soon"
+
+case_name="retry with wget: a network failure (exit 4) is tried again"
+faults "$fake_archive dns"
+run_fake wget pipe
+installed 1.2.3 "Verified: checksum"
+if [ "$(fetch_count "$fake_archive")" != 2 ]; then bad "archive requests: $fetches"; fi
+case "$err" in *"Attempt 1 of 3 failed: could not reach fake.invalid; retrying..."*) ;; *) bad "stderr: $err" ;; esac
+
+case_name="retry with wget: a redirect to a host that does not resolve names that host"
+faults "$fake_archive redirdns redirdns redirdns"
+run_fake wget pipe
+gave_up_on release-assets.fake.invalid "3 attempts"
+
+case_name="retry with wget: HTTP 503 is tried again, HTTP 404 is not"
+faults "checksums.txt 503 404"
+run_fake wget pipe
+failed "cannot download https://fake.invalid/dl/$gh_repo/releases/download/v1.2.3/checksums.txt"
+if [ "$(fetch_count checksums.txt)" != 2 ]; then bad "checksums.txt requests: $fetches"; fi
+case "$err" in *"Attempt 1 of 3 failed: fake.invalid answered HTTP 503; retrying..."*) ;; *) bad "stderr: $err" ;; esac
+case "$err" in *"pip install"*) bad "the network error for a 404: $err" ;; esac
+
+case_name="retry with wget: a transfer cut short is not used"
+faults "$fake_archive trunc"
+run_fake wget pipe
+installed 1.2.3 "Verified: checksum"
+case "$err" in *"left by an earlier attempt"*) bad "the cut-short file was still there: $err" ;; esac
+
+case_name="retry with BusyBox wget (exit 1 for everything): a bad address is tried again"
+faults "$fake_archive dns"
+run_fake busybox pipe
+installed 1.2.3 "Verified: checksum"
+case "$err" in *"wget: bad address 'fake.invalid'
+Attempt 1 of 3 failed: could not reach fake.invalid; retrying..."*) ;; *) bad "stderr: $err" ;; esac
+
+case_name="retry with BusyBox wget: HTTP 404 is not tried again"
+faults "$fake_archive 404"
+run_fake busybox pipe
+failed "cannot download"
+if [ "$(fetch_count "$fake_archive")" != 1 ]; then bad "archive requests: $fetches"; fi
+case "$err" in *"wget: server returned error: HTTP/1.1 404"*) ;; *) bad "BusyBox's message is not shown: $err" ;; esac
 
 case_name="the release directory is unchanged"
 if [ "$(ls -l "$release")" = "$release_listing" ]; then pass; else bad "release directory changed"; fi

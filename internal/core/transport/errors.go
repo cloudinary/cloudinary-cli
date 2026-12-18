@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"regexp"
 	"strings"
 	"time"
@@ -40,19 +41,23 @@ const (
 // AUTH_INVALID and FORBIDDEN get AuthInvalidFix and ForbiddenFix in place of the registry's
 // generic fix, which tells people to sign in again: cld has no sign-in. A 403 whose message says
 // the plan lacks the feature gets ForbiddenPlanFix instead.
-func (c *Client) errorFromResponse(status int, body []byte, retryAfter *int) *clierr.Error {
+//
+// The request ID in header's X-Request-Id, when it is in the accepted form, is kept as the
+// error's RequestID; header is the response's (nil: none).
+func (c *Client) errorFromResponse(status int, header http.Header, body []byte, retryAfter *int) *clierr.Error {
 	var mask func(string) string
 	if c != nil {
 		mask = c.Mask
 	}
-	return errorFromResponseMasked(status, body, retryAfter, mask)
+	return errorFromResponseMasked(status, header, body, retryAfter, mask)
 }
 
 // errorFromResponseMasked is errorFromResponse with mask (nil: none) applied to the server's
 // message before it is shortened for the error's text.
-func errorFromResponseMasked(status int, body []byte, retryAfter *int, mask func(string) string) *clierr.Error {
+func errorFromResponseMasked(status int, header http.Header, body []byte, retryAfter *int, mask func(string) string) *clierr.Error {
 	msg := serverMessage(body)
 	e := clierr.FromHTTP(status, msg, retryAfter)
+	e.RequestID = clierr.RequestIDFrom(header)
 	switch e.Code {
 	case clierr.AuthInvalid:
 		e.Fix = AuthInvalidFix
